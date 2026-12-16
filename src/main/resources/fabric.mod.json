@@ -1,1 +1,19 @@
-{}
+{
+  "schemaVersion": 1,
+  "id": "thanhluong",
+  "version": "1.0.0",
+  "name": "Thanhluong Client",
+  "description": "Thanhluong Fabric Client Mod",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.Thanhluong.Client.ThanhluongClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.4",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
