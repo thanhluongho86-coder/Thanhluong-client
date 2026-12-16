@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "id": "thanhluong",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Thanhluong Client",
   "description": "Thanhluong Fabric Client Mod",
   "environment": "client",
   "entrypoints": {
     "client": [
-      "com.Thanhluong.Client.ThanhluongClient"
+      "com.thanhluong.client.ThanhluongClient"
     ]
   },
   "depends": {
