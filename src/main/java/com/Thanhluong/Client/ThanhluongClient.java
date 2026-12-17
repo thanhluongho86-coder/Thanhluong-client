@@ -5,7 +5,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
-import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 public final class ThanhluongClient implements ClientModInitializer {
@@ -27,23 +26,9 @@ public final class ThanhluongClient implements ClientModInitializer {
                 }
             }
 
-            if (client.player == null) return;
-
-            if (ThanhluongFeatures.autoTotem) {
+            if (client.player != null && ThanhluongFeatures.autoTotem) {
                 ThanhluongFeatures.tryEquipTotem(client);
             }
-
-            if (ThanhluongFeatures.healthDisplay) {
-                float health = client.player.getHealth();
-                float maxHealth = client.player.getMaxHealth();
-                client.player.sendMessage(
-                        Text.literal(String.format("HP: %.1f / %.1f", health, maxHealth)),
-                        true
-                );
-            }
-
-            ThanhluongFeatures.updateFly(client);
-            ThanhluongFeatures.updateFpsBooster(client);
         });
     }
 }
