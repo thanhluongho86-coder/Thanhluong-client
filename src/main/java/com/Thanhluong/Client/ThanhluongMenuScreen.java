@@ -11,48 +11,65 @@ public final class ThanhluongMenuScreen extends Screen {
 
     @Override
     protected void init() {
-        int buttonWidth = 210;
-        int buttonHeight = 20;
-        int gap = 24;
-        int x = (this.width - buttonWidth) / 2;
-        int y = Math.max(30, (this.height - (gap * 6)) / 2);
+        int width = 220;
+        int height = 22;
+        int x = (this.width - width) / 2;
+        int y = this.height / 2 - 25;
 
-        addToggle("Chest ESP", () -> ThanhluongFeatures.chestEsp,
-                value -> ThanhluongFeatures.chestEsp = value, x, y);
-        addToggle("Item ESP", () -> ThanhluongFeatures.itemEsp,
-                value -> ThanhluongFeatures.itemEsp = value, x, y + gap);
-        addToggle("Auto Totem", () -> ThanhluongFeatures.autoTotem,
-                value -> ThanhluongFeatures.autoTotem = value, x, y + gap * 2);
-        addToggle("FPS Booster", () -> ThanhluongFeatures.fpsBooster,
-                value -> ThanhluongFeatures.fpsBooster = value, x, y + gap * 3);
-        addToggle("Health Display", () -> ThanhluongFeatures.healthDisplay,
-                value -> ThanhluongFeatures.healthDisplay = value, x, y + gap * 4);
-        addToggle("Fly (singleplayer)", () -> ThanhluongFeatures.fly,
-                value -> ThanhluongFeatures.fly = value, x, y + gap * 5);
+        addToggle("Auto Totem",
+                () -> ThanhluongFeatures.autoTotem,
+                value -> ThanhluongFeatures.autoTotem = value,
+                x, y);
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Đóng"), button -> close())
-                .dimensions(x, y + gap * 6, buttonWidth, buttonHeight).build());
+        addToggle("Auto Drop Same Item",
+                () -> ThanhluongFeatures.autoDropSameItem,
+                value -> ThanhluongFeatures.autoDropSameItem = value,
+                x, y + 30);
+
+        addDrawableChild(ButtonWidget.builder(
+                Text.literal("Đóng"),
+                button -> close()
+        ).dimensions(x, y + 65, width, height).build());
     }
 
-    private void addToggle(String name, java.util.function.BooleanSupplier getter,
-                           java.util.function.Consumer<Boolean> setter, int x, int y) {
-        addDrawableChild(ButtonWidget.builder(toggleText(name, getter.getAsBoolean()), button -> {
-            boolean next = !getter.getAsBoolean();
-            setter.accept(next);
-            button.setMessage(toggleText(name, next));
-        }).dimensions(x, y, 210, 20).build());
+    private void addToggle(
+            String name,
+            java.util.function.BooleanSupplier getter,
+            java.util.function.Consumer<Boolean> setter,
+            int x,
+            int y
+    ) {
+        addDrawableChild(ButtonWidget.builder(
+                getText(name, getter.getAsBoolean()),
+                button -> {
+                    boolean next = !getter.getAsBoolean();
+                    setter.accept(next);
+                    button.setMessage(getText(name, next));
+                }
+        ).dimensions(x, y, 220, 22).build());
     }
 
-    private Text toggleText(String name, boolean enabled) {
+    private Text getText(String name, boolean enabled) {
         return Text.literal(name + ": " + (enabled ? "ON" : "OFF"));
     }
 
     @Override
-    public void render(net.minecraft.client.gui.DrawContext context, int mouseX,
-                       int mouseY, float delta) {
+    public void render(
+            net.minecraft.client.gui.DrawContext context,
+            int mouseX,
+            int mouseY,
+            float delta
+    ) {
         this.renderBackground(context, mouseX, mouseY, delta);
-        context.drawCenteredTextWithShadow(this.textRenderer,
-                "Thanhluong Client", this.width / 2, 12, 0xFFFFFF);
+
+        context.drawCenteredTextWithShadow(
+                this.textRenderer,
+                "Thanhluong Client",
+                this.width / 2,
+                15,
+                0xFFFFFF
+        );
+
         super.render(context, mouseX, mouseY, delta);
     }
 
