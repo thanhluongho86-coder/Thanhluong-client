@@ -5,6 +5,7 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 
 public final class ThanhluongMenuScreen extends Screen {
+
     public ThanhluongMenuScreen() {
         super(Text.literal("Thanhluong Client"));
     }
@@ -61,7 +62,6 @@ public final class ThanhluongMenuScreen extends Screen {
             float delta
     ) {
         this.renderBackground(context, mouseX, mouseY, delta);
-
         context.drawCenteredTextWithShadow(
                 this.textRenderer,
                 "Thanhluong Client",
@@ -69,7 +69,6 @@ public final class ThanhluongMenuScreen extends Screen {
                 15,
                 0xFFFFFF
         );
-
         super.render(context, mouseX, mouseY, delta);
     }
 
