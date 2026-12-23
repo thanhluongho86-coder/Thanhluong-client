@@ -12,14 +12,19 @@ import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public final class AutoTreeChop {
     private AutoTreeChop() {}
 
     public static boolean enabled = false;
-    private static final int LOGS_PER_BATCH = 3;
+    private static final int TREES_PER_BATCH = 3;
+    private static final List<BlockPos> activeTreeLogs = new ArrayList<>();
+    private static final List<Vec3d> batchCenters = new ArrayList<>();
     private static BlockPos targetLog;
     private static BlockPos breakingLog;
     private static BlockPos obstacleBlock;
@@ -50,14 +55,16 @@ public final class AutoTreeChop {
             return;
         }
 
-        // Collect nearby drops after each three-log batch before searching for another tree.
-        if (choppedInBatch >= LOGS_PER_BATCH) {
-            if (batchCenter != null) {
-                lastTreeCenter = batchCenter;
-                rememberCompletedTree(batchCenter);
-                collectingCenter = batchCenter;
+        // Collect drops only after three complete trees have been processed.
+        if (choppedInBatch >= TREES_PER_BATCH) {
+            if (!batchCenters.isEmpty()) {
+                double sx = 0, sy = 0, sz = 0;
+                for (Vec3d c : batchCenters) { sx += c.x; sy += c.y; sz += c.z; }
+                collectingCenter = new Vec3d(sx / batchCenters.size(), sy / batchCenters.size(), sz / batchCenters.size());
             }
             choppedInBatch = 0;
+            batchCenters.clear();
+            activeTreeLogs.clear();
             batchCenter = null;
             targetLog = null;
             breakingLog = null;
@@ -99,10 +106,7 @@ public final class AutoTreeChop {
         }
 
         if (targetLog == null || !isLog(client, targetLog)) {
-            targetLog = findNearestLog(client);
-            if (targetLog != null && batchCenter == null) {
-                batchCenter = Vec3d.ofCenter(targetLog);
-            }
+            targetLog = activeTreeLogs.isEmpty() ? findNearestLog(client) : activeTreeLogs.remove(0);
             breakingLog = null;
             stuckTicks = 0;
             if (targetLog == null) {
@@ -158,14 +162,20 @@ public final class AutoTreeChop {
         holdLeftClickOn(client, targetLog);
 
         if (!isLog(client, targetLog)) {
-            choppedInBatch++;
             targetLog = null;
             breakingLog = null;
             stuckTicks = 0;
-            // Stop the attack input in the SAME tick the third log is confirmed
-            // gone. Waiting until the next tick can let vanilla process one
-            // additional attack against the next selected log.
-            if (choppedInBatch >= LOGS_PER_BATCH) {
+            // A tree is complete only after every connected trunk log has been removed.
+            if (activeTreeLogs.isEmpty()) {
+                if (batchCenter != null) {
+                    rememberCompletedTree(batchCenter);
+                    batchCenters.add(batchCenter);
+                    lastTreeCenter = batchCenter;
+                }
+                batchCenter = null;
+                choppedInBatch++;
+            }
+            if (choppedInBatch >= TREES_PER_BATCH) {
                 stopHorizontal(client);
                 return;
             }
@@ -254,37 +264,58 @@ public final class AutoTreeChop {
 
     private static BlockPos findNearestLog(MinecraftClient client) {
         BlockPos origin = client.player.getBlockPos();
-        BlockPos best = null;
+        BlockPos bestRoot = null;
+        List<BlockPos> bestLogs = List.of();
         double bestScore = Double.MAX_VALUE;
         for (BlockPos pos : BlockPos.iterate(origin.add(-12, -3, -12), origin.add(12, 12, 12))) {
-            if (!isLog(client, pos)) continue;
-
-            if (batchCenter != null) {
-                double dx = pos.getX() + 0.5 - batchCenter.x;
-                double dz = pos.getZ() + 0.5 - batchCenter.z;
-                if (dx * dx + dz * dz > 36.0) continue;
-            } else {
-                boolean completed = false;
-                for (Vec3d done : completedTreeCenters) {
-                    double dx = pos.getX() + 0.5 - done.x;
-                    double dz = pos.getZ() + 0.5 - done.z;
-                    if (dx * dx + dz * dz < 64.0) { completed = true; break; }
-                }
-                if (completed) continue;
+            if (!isLog(client, pos) || !isGroundedRoot(client, pos)) continue;
+            boolean completed = false;
+            for (Vec3d done : completedTreeCenters) {
+                double dx = pos.getX() + 0.5 - done.x;
+                double dz = pos.getZ() + 0.5 - done.z;
+                if (dx * dx + dz * dz < 25.0) { completed = true; break; }
             }
-            // Strongly prefer low trunk logs over canopy logs. Selecting a high
-            // log first makes the player stand still and stare upward when it
-            // cannot reach the block from the ground.
+            if (completed) continue;
+            List<BlockPos> logs = collectConnectedLogs(client, pos);
             double dx = pos.getX() + 0.5 - client.player.getX();
             double dz = pos.getZ() + 0.5 - client.player.getZ();
             double dy = pos.getY() + 0.5 - client.player.getY();
-            double score = dx * dx + dz * dz + dy * dy * 4.0;
-            if (score < bestScore) {
+            double score = dx * dx + dz * dz + dy * dy * 3.0;
+            if (!logs.isEmpty() && score < bestScore) {
                 bestScore = score;
-                best = pos.toImmutable();
+                bestRoot = pos.toImmutable();
+                bestLogs = logs;
             }
         }
-        return best;
+        if (bestRoot == null) return null;
+        batchCenter = Vec3d.ofCenter(bestRoot);
+        activeTreeLogs.clear();
+        activeTreeLogs.addAll(bestLogs);
+        activeTreeLogs.sort(Comparator.comparingDouble(p -> client.player.squaredDistanceTo(Vec3d.ofCenter(p))));
+        return activeTreeLogs.isEmpty() ? null : activeTreeLogs.remove(0);
+    }
+
+    private static boolean isGroundedRoot(MinecraftClient client, BlockPos log) {
+        return client.world.getBlockState(log.down()).isIn(BlockTags.DIRT)
+                || client.world.getBlockState(log.down()).isOf(net.minecraft.block.Blocks.GRASS_BLOCK);
+    }
+
+    private static List<BlockPos> collectConnectedLogs(MinecraftClient client, BlockPos root) {
+        List<BlockPos> logs = new ArrayList<>();
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        Set<BlockPos> seen = new HashSet<>();
+        queue.add(root.toImmutable());
+        seen.add(root.toImmutable());
+        while (!queue.isEmpty() && logs.size() < 256) {
+            BlockPos current = queue.removeFirst();
+            if (!isLog(client, current)) continue;
+            logs.add(current.toImmutable());
+            for (Direction direction : Direction.values()) {
+                BlockPos next = current.offset(direction).toImmutable();
+                if (seen.add(next) && isLog(client, next)) queue.addLast(next);
+            }
+        }
+        return logs;
     }
 
     private static void rememberCompletedTree(Vec3d center) {
@@ -374,6 +405,8 @@ public final class AutoTreeChop {
     private static void reset() {
         targetLog = null;
         breakingLog = null;
+        activeTreeLogs.clear();
+        batchCenters.clear();
         obstacleBlock = null;
         batchCenter = null;
         lastTreeCenter = null;
