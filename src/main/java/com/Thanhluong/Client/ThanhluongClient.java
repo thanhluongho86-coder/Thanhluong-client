@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.sound.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 
 public final class ThanhluongClient implements ClientModInitializer {
@@ -24,9 +25,13 @@ public final class ThanhluongClient implements ClientModInitializer {
             while (openMenuKey.wasPressed()) {
                 if (client.player != null && client.currentScreen == null) {
                     client.setScreen(new ThanhluongMenuScreen());
+                    playKeySound(client);
                 }
             }
-            while (freecamKey.wasPressed()) Freecam.toggle(client);
+            while (freecamKey.wasPressed()) {
+                Freecam.toggle(client);
+                playKeySound(client);
+            }
 
             if (client.player != null && ThanhluongFeatures.autoTotem) {
                 ThanhluongFeatures.tryEquipTotem(client);
@@ -35,5 +40,12 @@ public final class ThanhluongClient implements ClientModInitializer {
             AutoTreeChop.tick(client);
             Freecam.tick(client);
         });
+    }
+
+    // Short, crisp UI click to give keybind presses a keyboard-like sound cue.
+    private static void playKeySound(net.minecraft.client.MinecraftClient client) {
+        if (client.player != null) {
+            client.player.playSound(SoundEvents.UI_BUTTON_CLICK, 0.7f, 1.5f);
+        }
     }
 }
