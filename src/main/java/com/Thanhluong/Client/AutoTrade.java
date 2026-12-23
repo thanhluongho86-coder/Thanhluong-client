@@ -54,32 +54,30 @@ public final class AutoTrade {
 
         List<TradeOffer> offers = handler.getRecipes();
 
-        // Stage 1: wait for the server to populate the result slot after selecting
-        // the exact matching output trade.
         if (stage == 1) {
-            if (++waitTicks < 20) {
-                ItemStack output = handler.getSlot(2).getStack();
-                if (!output.isEmpty() && matches(output, query)) {
-                    client.interactionManager.clickSlot(handler.syncId, 2, 0,
-                            SlotActionType.QUICK_MOVE, client.player);
-                    stage = 2;
-                    waitTicks = 0;
-                }
+            // The offer was selected. Wait for its inputs/result to sync from
+            // the server before collecting anything.
+            ItemStack output = handler.getSlot(2).getStack();
+            if (!output.isEmpty() && matches(output, query)) {
+                client.interactionManager.clickSlot(handler.syncId, 2, 0,
+                        SlotActionType.QUICK_MOVE, client.player);
+                stage = 2;
+                waitTicks = 0;
                 return;
             }
 
-            // No matching result appeared: do not click or collect another item.
-            scanIndex = pendingOfferIndex + 1;
-            pendingOfferIndex = -1;
-            stage = 0;
-            waitTicks = 0;
+            if (++waitTicks >= 30) {
+                scanIndex = pendingOfferIndex + 1;
+                pendingOfferIndex = -1;
+                stage = 0;
+                waitTicks = 0;
+            }
             return;
         }
 
-        // Stage 2: allow the server to process the collection before selecting
-        // another offer. This prevents acting on a stale result slot.
         if (stage == 2) {
-            if (++waitTicks < 8) return;
+            // Give the server time to process the trade before selecting again.
+            if (++waitTicks < 10) return;
             stage = 0;
             waitTicks = 0;
             scanIndex = 0;
@@ -95,14 +93,18 @@ public final class AutoTrade {
             if (offer.isDisabled() || !matches(offer.getSellItem(), query)) continue;
 
             pendingOfferIndex = index;
+
+            // Update the client-side merchant handler (fills the payment slots),
+            // then notify the server of the selected recipe. Sending only the
+            // button packet did not reliably update the visible trade selection.
+            handler.setRecipeIndex(index);
             client.interactionManager.clickButton(handler.syncId, index);
+
             stage = 1;
             waitTicks = 0;
             return;
         }
 
-        // Keep watching the open trade screen; offers can become available
-        // again after inventory changes or restocking.
         scanIndex = 0;
     }
 
