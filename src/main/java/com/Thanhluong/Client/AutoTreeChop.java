@@ -105,7 +105,24 @@ public final class AutoTreeChop {
             return;
         }
 
-        if (targetLog == null || !isLog(client, targetLog)) {
+        // Process a log that disappeared since the previous tick BEFORE selecting
+        // another target. Otherwise target selection skips the tree-completion counter.
+        if (targetLog != null && !isLog(client, targetLog)) {
+            targetLog = null;
+            breakingLog = null;
+            stuckTicks = 0;
+            if (activeTreeLogs.isEmpty()) {
+                if (batchCenter != null) {
+                    rememberCompletedTree(batchCenter);
+                    batchCenters.add(batchCenter);
+                    lastTreeCenter = batchCenter;
+                }
+                batchCenter = null;
+                choppedInBatch++;
+            }
+        }
+
+        if (targetLog == null) {
             targetLog = activeTreeLogs.isEmpty() ? findNearestLog(client) : activeTreeLogs.remove(0);
             breakingLog = null;
             stuckTicks = 0;
@@ -154,32 +171,13 @@ public final class AutoTreeChop {
 
         stopHorizontal(client);
         lookAt(client, center);
-        Direction face = facingFromPlayer(client, targetLog);
         if (!targetLog.equals(breakingLog)) {
             breakingLog = targetLog.toImmutable();
             stuckTicks = 0;
         }
         holdLeftClickOn(client, targetLog);
 
-        if (!isLog(client, targetLog)) {
-            targetLog = null;
-            breakingLog = null;
-            stuckTicks = 0;
-            // A tree is complete only after every connected trunk log has been removed.
-            if (activeTreeLogs.isEmpty()) {
-                if (batchCenter != null) {
-                    rememberCompletedTree(batchCenter);
-                    batchCenters.add(batchCenter);
-                    lastTreeCenter = batchCenter;
-                }
-                batchCenter = null;
-                choppedInBatch++;
-            }
-            if (choppedInBatch >= TREES_PER_BATCH) {
-                stopHorizontal(client);
-                return;
-            }
-        } else if (++stuckTicks > 60) {
+        if (isLog(client, targetLog) && ++stuckTicks > 60) {
             // If a log cannot be reached or mined, abandon this tree quickly.
             // Collect any drops, then move outward instead of staring upward forever.
             if (batchCenter != null) {
