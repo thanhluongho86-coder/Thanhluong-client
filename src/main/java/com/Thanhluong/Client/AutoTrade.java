@@ -17,11 +17,20 @@ public final class AutoTrade {
     public static boolean enabled = false;
     public static String searchText = "";
 
-    private static int tickDelay = 0;
     private static int lastSyncId = -1;
     private static int scanIndex = 0;
+    private static int waitTicks = 0;
     private static int pendingOfferIndex = -1;
-    private static int pendingTicks = 0;
+    private static int stage = 0;
+    private static String activeQuery = "";
+
+    public static void setSearchText(String value) {
+        String next = value == null ? "" : value.trim();
+        if (!next.equals(searchText)) {
+            searchText = next;
+            resetProgress();
+        }
+    }
 
     public static void tick(MinecraftClient client) {
         if (!enabled || client.player == null || client.interactionManager == null
@@ -31,70 +40,69 @@ public final class AutoTrade {
             return;
         }
 
-        if (searchText == null || searchText.isBlank()) {
+        String query = searchText == null ? "" : searchText.trim().toLowerCase(Locale.ROOT);
+        if (query.isEmpty()) {
             resetProgress();
             return;
         }
 
-        if (handler.syncId != lastSyncId) {
+        if (handler.syncId != lastSyncId || !query.equals(activeQuery)) {
             resetProgress();
             lastSyncId = handler.syncId;
+            activeQuery = query;
         }
 
         List<TradeOffer> offers = handler.getRecipes();
 
-        // After choosing an offer, wait for the server to fill the result slot.
-        if (pendingOfferIndex >= 0) {
-            if (++pendingTicks < 5) return;
-
-            TradeOffer selected = pendingOfferIndex < offers.size()
-                    ? offers.get(pendingOfferIndex) : null;
-            ItemStack output = handler.getSlot(2).getStack();
-
-            if (selected != null && !output.isEmpty()
-                    && output.isOf(selected.getSellItem().getItem())) {
-                client.interactionManager.clickSlot(handler.syncId, 2, 0,
-                        SlotActionType.QUICK_MOVE, client.player);
-                // Start from the first offer again so repeated trades continue
-                // while the player still has the required items.
-                scanIndex = 0;
-            } else {
-                // This offer cannot currently be completed (for example, the
-                // player does not have enough emeralds or other required items).
-                scanIndex = pendingOfferIndex + 1;
+        // Stage 1: wait for the server to populate the result slot after selecting
+        // the exact matching output trade.
+        if (stage == 1) {
+            if (++waitTicks < 20) {
+                ItemStack output = handler.getSlot(2).getStack();
+                if (!output.isEmpty() && matches(output, query)) {
+                    client.interactionManager.clickSlot(handler.syncId, 2, 0,
+                            SlotActionType.QUICK_MOVE, client.player);
+                    stage = 2;
+                    waitTicks = 0;
+                }
+                return;
             }
 
+            // No matching result appeared: do not click or collect another item.
+            scanIndex = pendingOfferIndex + 1;
             pendingOfferIndex = -1;
-            pendingTicks = 0;
-            tickDelay = 0;
+            stage = 0;
+            waitTicks = 0;
             return;
         }
 
-        if (++tickDelay < 5) return;
-        tickDelay = 0;
+        // Stage 2: allow the server to process the collection before selecting
+        // another offer. This prevents acting on a stale result slot.
+        if (stage == 2) {
+            if (++waitTicks < 8) return;
+            stage = 0;
+            waitTicks = 0;
+            scanIndex = 0;
+            return;
+        }
 
-        String query = searchText.trim().toLowerCase(Locale.ROOT);
+        if (++waitTicks < 5) return;
+        waitTicks = 0;
+
         while (scanIndex < offers.size()) {
             int index = scanIndex++;
             TradeOffer offer = offers.get(index);
-            if (offer.isDisabled()) continue;
+            if (offer.isDisabled() || !matches(offer.getSellItem(), query)) continue;
 
-            // Search the items the player must PAY with, not the villager's
-            // output. For example, searching "emerald" selects trades that
-            // cost emeralds and gives the traded item to the player.
-            if (!matches(offer.getDisplayedFirstBuyItem(), query)
-                    && !matches(offer.getDisplayedSecondBuyItem(), query)) {
-                continue;
-            }
-
-            client.interactionManager.clickButton(handler.syncId, index);
             pendingOfferIndex = index;
-            pendingTicks = 0;
+            client.interactionManager.clickButton(handler.syncId, index);
+            stage = 1;
+            waitTicks = 0;
             return;
         }
 
-        // Re-scan after reaching the end, allowing trades to resume when the
-        // inventory or offer availability changes.
+        // Keep watching the open trade screen; offers can become available
+        // again after inventory changes or restocking.
         scanIndex = 0;
     }
 
@@ -106,14 +114,15 @@ public final class AutoTrade {
     }
 
     private static void resetProgress() {
-        tickDelay = 0;
         scanIndex = 0;
+        waitTicks = 0;
         pendingOfferIndex = -1;
-        pendingTicks = 0;
+        stage = 0;
     }
 
     private static void reset() {
         resetProgress();
         lastSyncId = -1;
+        activeQuery = "";
     }
 }
