@@ -29,6 +29,7 @@ public final class ThanhluongClient implements ClientModInitializer {
             if (client.player != null && ThanhluongFeatures.autoTotem) {
                 ThanhluongFeatures.tryEquipTotem(client);
             }
+            AutoTrade.tick(client);
         });
     }
 }
