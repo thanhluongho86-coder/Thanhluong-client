@@ -54,9 +54,9 @@ public final class AutoTrade {
 
         List<TradeOffer> offers = handler.getRecipes();
 
+        // Wait for the selected offer to populate the output slot, then collect
+        // only if the actual output still matches the user's search.
         if (stage == 1) {
-            // The offer was selected. Wait for its inputs/result to sync from
-            // the server before collecting anything.
             ItemStack output = handler.getSlot(2).getStack();
             if (!output.isEmpty() && matches(output, query)) {
                 client.interactionManager.clickSlot(handler.syncId, 2, 0,
@@ -75,36 +75,32 @@ public final class AutoTrade {
             return;
         }
 
+        // One-tick handoff after collecting; server remains authoritative for
+        // inventory and offer limits. Then immediately try the next available
+        // matching offer (including the same offer if it still has stock).
         if (stage == 2) {
-            // Give the server time to process the trade before selecting again.
-            if (++waitTicks < 10) return;
+            if (++waitTicks < 1) return;
             stage = 0;
             waitTicks = 0;
             scanIndex = 0;
-            return;
         }
 
-        if (++waitTicks < 5) return;
-        waitTicks = 0;
-
+        // Scan every tick for the fastest responsive selection.
         while (scanIndex < offers.size()) {
             int index = scanIndex++;
             TradeOffer offer = offers.get(index);
             if (offer.isDisabled() || !matches(offer.getSellItem(), query)) continue;
 
             pendingOfferIndex = index;
-
-            // Update the client-side merchant handler (fills the payment slots),
-            // then notify the server of the selected recipe. Sending only the
-            // button packet did not reliably update the visible trade selection.
             handler.setRecipeIndex(index);
             client.interactionManager.clickButton(handler.syncId, index);
-
             stage = 1;
             waitTicks = 0;
             return;
         }
 
+        // No available matching trade at the moment; retry next tick so trades
+        // resume as soon as inventory/stock becomes available.
         scanIndex = 0;
     }
 
