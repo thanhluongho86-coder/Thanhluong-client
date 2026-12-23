@@ -3,7 +3,6 @@ package com.thanhluong.client;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.registry.tag.BlockTags;
-import net.minecraft.util.Hand;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.world.RaycastContext;
@@ -75,12 +74,8 @@ public final class AutoTreeChop {
                 BlockPos leaf = leafBelowDrop(client, dropPos);
                 if (leaf != null) {
                     stopHorizontal(client);
-                    if (!leaf.equals(obstacleBlock)) {
-                        obstacleBlock = leaf;
-                        client.interactionManager.attackBlock(leaf, Direction.UP);
-                    }
-                    client.interactionManager.updateBlockBreakingProgress(leaf, Direction.UP);
-                    client.player.swingHand(Hand.MAIN_HAND);
+                    obstacleBlock = leaf;
+                    holdLeftClickOn(client, leaf);
                 } else if (client.player.squaredDistanceTo(dropPos) > 2.25) {
                     walkToward(client, dropPos);
                     handleObstacle(client);
@@ -153,12 +148,10 @@ public final class AutoTreeChop {
         lookAt(client, center);
         Direction face = facingFromPlayer(client, targetLog);
         if (!targetLog.equals(breakingLog)) {
-            client.interactionManager.attackBlock(targetLog, face);
             breakingLog = targetLog.toImmutable();
             stuckTicks = 0;
         }
-        client.interactionManager.updateBlockBreakingProgress(targetLog, face);
-        client.player.swingHand(Hand.MAIN_HAND);
+        holdLeftClickOn(client, targetLog);
 
         if (!isLog(client, targetLog)) {
             choppedInBatch++;
@@ -194,13 +187,8 @@ public final class AutoTreeChop {
         }
 
         stopHorizontal(client);
-        Direction side = hit.getSide();
-        if (!obstruction.equals(obstacleBlock)) {
-            obstacleBlock = obstruction;
-            client.interactionManager.attackBlock(obstruction, side);
-        }
-        client.interactionManager.updateBlockBreakingProgress(obstruction, side);
-        client.player.swingHand(Hand.MAIN_HAND);
+        obstacleBlock = obstruction;
+        holdLeftClickOn(client, obstruction);
         return true;
     }
 
@@ -232,12 +220,8 @@ public final class AutoTreeChop {
                 }
             }
             if (leaf != null) {
-                if (!leaf.equals(obstacleBlock)) {
-                    obstacleBlock = leaf;
-                    client.interactionManager.attackBlock(leaf, direction.getOpposite());
-                }
-                client.interactionManager.updateBlockBreakingProgress(leaf, direction.getOpposite());
-                client.player.swingHand(Hand.MAIN_HAND);
+                obstacleBlock = leaf;
+                holdLeftClickOn(client, leaf);
             } else {
                 obstacleBlock = null;
             }
@@ -315,8 +299,16 @@ public final class AutoTreeChop {
         client.player.setSprinting(true);
     }
 
+    private static void holdLeftClickOn(MinecraftClient client, BlockPos pos) {
+        if (client.player == null || client.world == null) return;
+        lookAt(client, Vec3d.ofCenter(pos));
+        // Use vanilla's real attack input, like holding the physical left mouse button.
+        client.options.attackKey.setPressed(true);
+    }
+
     private static void stopHorizontal(MinecraftClient client) {
         if (client.player == null) return;
+        client.options.attackKey.setPressed(false);
         client.options.forwardKey.setPressed(false);
         client.options.jumpKey.setPressed(false);
         client.player.setSprinting(false);
