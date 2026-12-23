@@ -12,6 +12,7 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
@@ -26,6 +27,8 @@ public final class AutoTreeChop {
     private static Vec3d batchCenter;
     private static Vec3d lastTreeCenter;
     private static Vec3d exploreTarget;
+    // Remember every log position already chopped this session, not just the first log.
+    private static final List<BlockPos> choppedLogHistory = new ArrayList<>();
     private static int choppedInBatch;
     private static int stuckTicks;
     private static int collectingTicks;
@@ -117,6 +120,8 @@ public final class AutoTreeChop {
 
         if (!isLog(client, targetLog)) {
             if (batchCenter == null) batchCenter = center;
+            if (choppedLogHistory.size() >= 96) choppedLogHistory.remove(0);
+            choppedLogHistory.add(targetLog.toImmutable());
             choppedInBatch++;
             targetLog = null;
             breakingLog = null;
@@ -203,11 +208,19 @@ public final class AutoTreeChop {
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
         for (BlockPos pos : BlockPos.iterate(origin.add(-12, -3, -12), origin.add(12, 12, 12))) {
-            if (lastTreeCenter != null) {
-                double dx = pos.getX() + 0.5 - lastTreeCenter.x;
-                double dz = pos.getZ() + 0.5 - lastTreeCenter.z;
-                if (dx * dx + dz * dz < 100.0) continue;
+            // Never select a log belonging to a tree already processed this session.
+            // Checking every chopped log avoids the old bug where the first log's
+            // position did not represent the whole tree.
+            boolean alreadyChoppedTree = false;
+            for (BlockPos chopped : choppedLogHistory) {
+                double dx = pos.getX() - chopped.getX();
+                double dz = pos.getZ() - chopped.getZ();
+                if (dx * dx + dz * dz < 144.0) {
+                    alreadyChoppedTree = true;
+                    break;
+                }
             }
+            if (alreadyChoppedTree) continue;
             if (!isLog(client, pos)) continue;
             double distance = client.player.squaredDistanceTo(Vec3d.ofCenter(pos));
             if (distance < bestDistance) {
@@ -280,5 +293,6 @@ public final class AutoTreeChop {
         choppedInBatch = 0;
         stuckTicks = 0;
         collectingTicks = 0;
+        choppedLogHistory.clear();
     }
 }
