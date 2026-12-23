@@ -9,15 +9,16 @@ import org.lwjgl.glfw.GLFW;
 
 public final class ThanhluongClient implements ClientModInitializer {
     private static KeyBinding openMenuKey;
+    private static KeyBinding freecamKey;
 
     @Override
     public void onInitializeClient() {
         openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.thanhluong_client.open_menu",
-                InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_J,
-                KeyBinding.Category.MISC
-        ));
+                "key.thanhluong_client.open_menu", InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_J, KeyBinding.Category.MISC));
+        freecamKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.thanhluong_client.freecam", InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_F6, KeyBinding.Category.MISC));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openMenuKey.wasPressed()) {
@@ -25,11 +26,14 @@ public final class ThanhluongClient implements ClientModInitializer {
                     client.setScreen(new ThanhluongMenuScreen());
                 }
             }
+            while (freecamKey.wasPressed()) Freecam.toggle(client);
 
             if (client.player != null && ThanhluongFeatures.autoTotem) {
                 ThanhluongFeatures.tryEquipTotem(client);
             }
             AutoTrade.tick(client);
+            AutoTreeChop.tick(client);
+            Freecam.tick(client);
         });
     }
 }

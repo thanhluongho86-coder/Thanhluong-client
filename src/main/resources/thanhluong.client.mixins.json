@@ -3,7 +3,8 @@
   "package": "com.thanhluong.client.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "HandledScreenMixin"
+    "HandledScreenMixin",
+    "CameraMixin"
   ],
   "injectors": {
     "defaultRequire": 1
