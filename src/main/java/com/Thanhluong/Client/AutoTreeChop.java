@@ -27,11 +27,11 @@ public final class AutoTreeChop {
     private static Vec3d batchCenter;
     private static Vec3d lastTreeCenter;
     private static Vec3d exploreTarget;
-    // Remember every log position already chopped this session, not just the first log.
-    private static final List<BlockPos> choppedLogHistory = new ArrayList<>();
     private static int choppedInBatch;
     private static int stuckTicks;
     private static int collectingTicks;
+    private static Vec3d collectingCenter;
+    private static int collectionQuietTicks;
 
     public static void tick(MinecraftClient client) {
         if (!enabled) {
@@ -45,23 +45,53 @@ public final class AutoTreeChop {
             return;
         }
 
-        // Finish the batch immediately. Do not walk back to old drops;
-        // returning to the previous tree caused repeated turning and idle loops.
+        // Collect nearby drops after each three-log batch before searching for another tree.
         if (choppedInBatch >= LOGS_PER_BATCH) {
-            if (batchCenter != null) lastTreeCenter = batchCenter;
+            if (batchCenter != null) {
+                lastTreeCenter = batchCenter;
+                collectingCenter = batchCenter;
+            }
             choppedInBatch = 0;
             batchCenter = null;
             targetLog = null;
             breakingLog = null;
             collectingTicks = 0;
+            collectionQuietTicks = 0;
             stuckTicks = 0;
             exploreTarget = null;
             client.player.setPitch(0.0f);
             stopHorizontal(client);
         }
 
+        if (collectingCenter != null) {
+            collectingTicks++;
+            ItemEntity drop = nearestDrop(client, collectingCenter);
+            if (drop != null && collectingTicks <= 80) {
+                collectionQuietTicks = 0;
+                Vec3d dropPos = drop.getPos();
+                if (client.player.squaredDistanceTo(dropPos) > 2.25) {
+                    walkToward(client, dropPos);
+                    handleObstacle(client);
+                } else {
+                    stopHorizontal(client);
+                }
+            } else {
+                stopHorizontal(client);
+                collectionQuietTicks++;
+                if (collectionQuietTicks >= 12 || collectingTicks > 80) {
+                    collectingCenter = null;
+                    collectingTicks = 0;
+                    collectionQuietTicks = 0;
+                }
+            }
+            return;
+        }
+
         if (targetLog == null || !isLog(client, targetLog)) {
             targetLog = findNearestLog(client);
+            if (targetLog != null && batchCenter == null) {
+                batchCenter = Vec3d.ofCenter(targetLog);
+            }
             breakingLog = null;
             stuckTicks = 0;
             if (targetLog == null) {
@@ -119,9 +149,6 @@ public final class AutoTreeChop {
         client.player.swingHand(Hand.MAIN_HAND);
 
         if (!isLog(client, targetLog)) {
-            if (batchCenter == null) batchCenter = center;
-            if (choppedLogHistory.size() >= 96) choppedLogHistory.remove(0);
-            choppedLogHistory.add(targetLog.toImmutable());
             choppedInBatch++;
             targetLog = null;
             breakingLog = null;
@@ -169,11 +196,13 @@ public final class AutoTreeChop {
         if (client.player == null || !client.player.horizontalCollision) {
             stuckTicks = 0;
             obstacleBlock = null;
+            client.options.jumpKey.setPressed(false);
             return;
         }
         stuckTicks++;
+        // Hold normal jump input while blocked so one-block steps can be climbed.
+        client.options.jumpKey.setPressed(true);
         if (client.player.isOnGround()) {
-            // Jump over low obstacles first.
             client.player.jump();
         }
         // If jumping has not cleared the collision, mine the block directly ahead
@@ -208,20 +237,19 @@ public final class AutoTreeChop {
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
         for (BlockPos pos : BlockPos.iterate(origin.add(-12, -3, -12), origin.add(12, 12, 12))) {
-            // Never select a log belonging to a tree already processed this session.
-            // Checking every chopped log avoids the old bug where the first log's
-            // position did not represent the whole tree.
-            boolean alreadyChoppedTree = false;
-            for (BlockPos chopped : choppedLogHistory) {
-                double dx = pos.getX() - chopped.getX();
-                double dz = pos.getZ() - chopped.getZ();
-                if (dx * dx + dz * dz < 144.0) {
-                    alreadyChoppedTree = true;
-                    break;
-                }
-            }
-            if (alreadyChoppedTree) continue;
             if (!isLog(client, pos)) continue;
+
+            // Keep selecting logs from the current tree; exclude the previous tree
+            // only after its batch has finished.
+            if (batchCenter != null) {
+                double dx = pos.getX() + 0.5 - batchCenter.x;
+                double dz = pos.getZ() + 0.5 - batchCenter.z;
+                if (dx * dx + dz * dz > 36.0) continue;
+            } else if (lastTreeCenter != null) {
+                double dx = pos.getX() + 0.5 - lastTreeCenter.x;
+                double dz = pos.getZ() + 0.5 - lastTreeCenter.z;
+                if (dx * dx + dz * dz < 25.0) continue;
+            }
             double distance = client.player.squaredDistanceTo(Vec3d.ofCenter(pos));
             if (distance < bestDistance) {
                 bestDistance = distance;
@@ -263,6 +291,7 @@ public final class AutoTreeChop {
     private static void stopHorizontal(MinecraftClient client) {
         if (client.player == null) return;
         client.options.forwardKey.setPressed(false);
+        client.options.jumpKey.setPressed(false);
         client.player.setSprinting(false);
     }
 
@@ -293,6 +322,7 @@ public final class AutoTreeChop {
         choppedInBatch = 0;
         stuckTicks = 0;
         collectingTicks = 0;
-        choppedLogHistory.clear();
+        collectingCenter = null;
+        collectionQuietTicks = 0;
     }
 }
