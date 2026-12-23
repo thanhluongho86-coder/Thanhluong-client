@@ -16,39 +16,53 @@ public final class AutoTreeChop {
     private AutoTreeChop() {}
 
     public static boolean enabled = false;
+    private static final int LOGS_PER_BATCH = 4;
     private static BlockPos targetLog;
     private static BlockPos breakingLog;
-    private static Vec3d pickupTarget;
+    private static BlockPos obstacleBlock;
+    private static Vec3d batchCenter;
+    private static int choppedInBatch;
     private static int stuckTicks;
+    private static int collectingTicks;
 
     public static void tick(MinecraftClient client) {
-        // When the feature is OFF, it must not modify player movement at all.
-        // Previously stopHorizontal() ran every tick here and cancelled vanilla
-        // movement, making the player appear extremely slow or unable to move.
         if (!enabled) {
-            targetLog = null;
-            breakingLog = null;
-            pickupTarget = null;
-            stuckTicks = 0;
+            reset();
             return;
         }
         if (client.player == null || client.world == null || client.interactionManager == null
                 || client.currentScreen != null || Freecam.enabled) {
             stopHorizontal(client);
-            targetLog = null;
-            breakingLog = null;
-            pickupTarget = null;
+            reset();
             return;
         }
 
-        if (pickupTarget != null) {
-            ItemEntity item = nearestDrop(client, pickupTarget);
-            if (item != null && client.player.squaredDistanceTo(item) > 2.25) {
-                walkToward(client, new Vec3d(item.getX(), item.getY(), item.getZ()));
+        // After four logs, collect drops close to those logs before selecting another tree.
+        if (choppedInBatch >= LOGS_PER_BATCH) {
+            if (batchCenter == null) {
+                choppedInBatch = 0;
                 return;
             }
-            pickupTarget = null;
+            ItemEntity drop = nearestDrop(client, batchCenter);
+            if (drop != null) {
+                collectingTicks = 0;
+                if (client.player.squaredDistanceTo(drop) > 2.25) {
+                    walkToward(client, drop.getPos());
+                    handleObstacle(client);
+                    return;
+                }
+                // Stay near the drop briefly so the pickup delay can complete.
+                stopHorizontal(client);
+                collectingTicks++;
+                return;
+            }
             stopHorizontal(client);
+            if (++collectingTicks < 15) return;
+            choppedInBatch = 0;
+            batchCenter = null;
+            targetLog = null;
+            breakingLog = null;
+            collectingTicks = 0;
         }
 
         if (targetLog == null || !isLog(client, targetLog)) {
@@ -62,17 +76,16 @@ public final class AutoTreeChop {
         }
 
         Vec3d center = Vec3d.ofCenter(targetLog);
-        double distanceSq = client.player.squaredDistanceTo(center);
-        if (distanceSq > 16.0) {
+        if (client.player.squaredDistanceTo(center) > 16.0) {
             breakingLog = null;
             walkToward(client, center);
+            handleObstacle(client);
             return;
         }
 
         stopHorizontal(client);
         lookAt(client, center);
         Direction face = facingFromPlayer(client, targetLog);
-
         if (!targetLog.equals(breakingLog)) {
             client.interactionManager.attackBlock(targetLog, face);
             breakingLog = targetLog.toImmutable();
@@ -82,7 +95,9 @@ public final class AutoTreeChop {
         client.player.swingHand(Hand.MAIN_HAND);
 
         if (!isLog(client, targetLog)) {
-            pickupTarget = center;
+            if (batchCenter == null) batchCenter = center;
+            else batchCenter = batchCenter.add(center).multiply(0.5);
+            choppedInBatch++;
             targetLog = null;
             breakingLog = null;
             stuckTicks = 0;
@@ -90,6 +105,35 @@ public final class AutoTreeChop {
             targetLog = null;
             breakingLog = null;
             stuckTicks = 0;
+        }
+    }
+
+    private static void handleObstacle(MinecraftClient client) {
+        if (client.player == null || !client.player.horizontalCollision) {
+            stuckTicks = 0;
+            obstacleBlock = null;
+            return;
+        }
+        stuckTicks++;
+        if (client.player.isOnGround()) {
+            // Jump over low obstacles first.
+            client.player.jump();
+        }
+        // If jumping has not cleared the collision, mine the block directly ahead
+        // at torso height. Do not target logs here; those belong to the tree batch.
+        if (stuckTicks > 12 && client.player.isOnGround()) {
+            Direction direction = client.player.getHorizontalFacing();
+            BlockPos ahead = client.player.getBlockPos().offset(direction).up();
+            if (!client.world.getBlockState(ahead).isAir()
+                    && !isLog(client, ahead)
+                    && client.player.squaredDistanceTo(Vec3d.ofCenter(ahead)) <= 25.0) {
+                if (!ahead.equals(obstacleBlock)) {
+                    obstacleBlock = ahead.toImmutable();
+                    client.interactionManager.attackBlock(ahead, direction.getOpposite());
+                }
+                client.interactionManager.updateBlockBreakingProgress(ahead, direction.getOpposite());
+                client.player.swingHand(Hand.MAIN_HAND);
+            }
         }
     }
 
@@ -113,7 +157,7 @@ public final class AutoTreeChop {
     }
 
     private static ItemEntity nearestDrop(MinecraftClient client, Vec3d around) {
-        Box area = new Box(around, around).expand(12, 6, 12);
+        Box area = new Box(around, around).expand(6, 4, 6);
         List<ItemEntity> drops = client.world.getEntitiesByClass(ItemEntity.class, area,
                 entity -> entity.isAlive() && !entity.getStack().isEmpty());
         return drops.stream().min(Comparator.comparingDouble(
@@ -157,5 +201,15 @@ public final class AutoTreeChop {
         float pitch = (float) -Math.toDegrees(Math.atan2(delta.y, horizontal));
         client.player.setYaw(yaw);
         client.player.setPitch(pitch);
+    }
+
+    private static void reset() {
+        targetLog = null;
+        breakingLog = null;
+        obstacleBlock = null;
+        batchCenter = null;
+        choppedInBatch = 0;
+        stuckTicks = 0;
+        collectingTicks = 0;
     }
 }
