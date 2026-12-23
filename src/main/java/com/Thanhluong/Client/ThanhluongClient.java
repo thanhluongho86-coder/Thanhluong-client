@@ -9,6 +9,7 @@ import net.minecraft.sound.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 
 public final class ThanhluongClient implements ClientModInitializer {
+    private static final boolean[] keyWasDown = new boolean[GLFW.GLFW_KEY_LAST + 1];
     private static KeyBinding openMenuKey;
     private static KeyBinding freecamKey;
 
@@ -22,15 +23,14 @@ public final class ThanhluongClient implements ClientModInitializer {
                 GLFW.GLFW_KEY_F6, KeyBinding.Category.MISC));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            playPressedKeySounds(client);
             while (openMenuKey.wasPressed()) {
                 if (client.player != null && client.currentScreen == null) {
                     client.setScreen(new ThanhluongMenuScreen());
-                    playKeySound(client);
                 }
             }
             while (freecamKey.wasPressed()) {
                 Freecam.toggle(client);
-                playKeySound(client);
             }
 
             if (client.player != null && ThanhluongFeatures.autoTotem) {
@@ -42,10 +42,19 @@ public final class ThanhluongClient implements ClientModInitializer {
         });
     }
 
-    // Short, crisp UI click to give keybind presses a keyboard-like sound cue.
-    private static void playKeySound(net.minecraft.client.MinecraftClient client) {
-        if (client.player != null) {
-            client.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.7f, 1.5f);
+    // Play a click once whenever a physical keyboard key changes to pressed.
+    private static void playPressedKeySounds(net.minecraft.client.MinecraftClient client) {
+        if (client.player == null || client.getWindow() == null) {
+            java.util.Arrays.fill(keyWasDown, false);
+            return;
+        }
+        long window = client.getWindow().getHandle();
+        for (int key = 32; key <= GLFW.GLFW_KEY_LAST; key++) {
+            boolean down = GLFW.glfwGetKey(window, key) == GLFW.GLFW_PRESS;
+            if (down && !keyWasDown[key]) {
+                client.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.45f, 1.8f);
+            }
+            keyWasDown[key] = down;
         }
     }
 }
