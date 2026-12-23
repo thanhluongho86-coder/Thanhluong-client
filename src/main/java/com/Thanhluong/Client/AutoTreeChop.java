@@ -42,31 +42,19 @@ public final class AutoTreeChop {
             return;
         }
 
-        // After three logs, collect nearby drops and move on to a different tree.
+        // Finish the batch immediately. Do not walk back to old drops;
+        // returning to the previous tree caused repeated turning and idle loops.
         if (choppedInBatch >= LOGS_PER_BATCH) {
-            if (batchCenter == null) {
-                choppedInBatch = 0;
-                return;
-            }
-            lastTreeCenter = batchCenter;
-            ItemEntity drop = nearestDrop(client, batchCenter);
-            if (drop != null && client.player.squaredDistanceTo(drop) > 2.25
-                    && collectingTicks < 40) {
-                // Bound collection time: an unreachable drop must never trap the tree loop.
-                collectingTicks++;
-                walkToward(client, new Vec3d(drop.getX(), drop.getY(), drop.getZ()));
-                handleObstacle(client);
-                return;
-            }
-            // Stop waiting after a short pickup window, even if a drop is unreachable.
-            stopHorizontal(client);
-            if (++collectingTicks < 15) return;
+            if (batchCenter != null) lastTreeCenter = batchCenter;
             choppedInBatch = 0;
             batchCenter = null;
             targetLog = null;
             breakingLog = null;
             collectingTicks = 0;
+            stuckTicks = 0;
             exploreTarget = null;
+            client.player.setPitch(0.0f);
+            stopHorizontal(client);
         }
 
         if (targetLog == null || !isLog(client, targetLog)) {
@@ -218,7 +206,7 @@ public final class AutoTreeChop {
             if (lastTreeCenter != null) {
                 double dx = pos.getX() + 0.5 - lastTreeCenter.x;
                 double dz = pos.getZ() + 0.5 - lastTreeCenter.z;
-                if (dx * dx + dz * dz < 36.0) continue;
+                if (dx * dx + dz * dz < 100.0) continue;
             }
             if (!isLog(client, pos)) continue;
             double distance = client.player.squaredDistanceTo(Vec3d.ofCenter(pos));
@@ -252,7 +240,7 @@ public final class AutoTreeChop {
         }
         double yaw = Math.atan2(-delta.x, delta.z);
         client.player.setYaw((float) Math.toDegrees(yaw));
-        double speed = client.player.isOnGround() ? 0.22 : 0.12;
+        client.player.setPitch(0.0f);
         // Use the normal movement input so the server receives standard movement packets.
         // Directly changing client velocity is frequently corrected by multiplayer servers.
         client.options.forwardKey.setPressed(true);
