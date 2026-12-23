@@ -16,13 +16,14 @@ public final class AutoTradeSettingsScreen extends Screen {
     @Override
     protected void init() {
         int x = (width - 240) / 2;
-        int y = height / 2 - 55;
+        int y = height / 2 - 45;
 
         searchField = new TextFieldWidget(textRenderer, x, y, 240, 22,
-                Text.literal("Tên vật phẩm"));
+                Text.literal("Tên vật phẩm cần nhận"));
         searchField.setMaxLength(100);
         searchField.setText(AutoTrade.searchText);
-        searchField.setPlaceholder(Text.literal("Ví dụ: emerald, diamond..."));
+        searchField.setPlaceholder(Text.literal("Ví dụ: bow, emerald, diamond..."));
+        searchField.setChangedListener(AutoTrade::setSearchText);
         addDrawableChild(searchField);
 
         addDrawableChild(ButtonWidget.builder(
@@ -31,16 +32,10 @@ public final class AutoTradeSettingsScreen extends Screen {
                     AutoTrade.enabled = !AutoTrade.enabled;
                     button.setMessage(tradeStatus());
                 }
-        ).dimensions(x, y + 32, 240, 22).build());
-
-        addDrawableChild(ButtonWidget.builder(Text.literal("Lưu tìm kiếm"),
-                button -> {
-                    AutoTrade.searchText = searchField.getText().trim();
-                    close();
-                }).dimensions(x, y + 62, 240, 22).build());
+        ).dimensions(x, y + 34, 240, 22).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Đóng"),
-                button -> close()).dimensions(x, y + 92, 240, 22).build());
+                button -> close()).dimensions(x, y + 68, 240, 22).build());
     }
 
     private Text tradeStatus() {
@@ -50,8 +45,8 @@ public final class AutoTradeSettingsScreen extends Screen {
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         renderBackground(context, mouseX, mouseY, delta);
-        context.drawCenteredTextWithShadow(textRenderer, "Auto Trade - Tìm vật phẩm",
-                width / 2, height / 2 - 82, 0xFFFFFF);
+        context.drawCenteredTextWithShadow(textRenderer, "Auto Trade - Tìm vật phẩm nhận",
+                width / 2, height / 2 - 72, 0xFFFFFF);
         super.render(context, mouseX, mouseY, delta);
     }
 
