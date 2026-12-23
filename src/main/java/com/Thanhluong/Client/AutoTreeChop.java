@@ -4,6 +4,9 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.util.Hand;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.HitResult;
+import net.minecraft.world.RaycastContext;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
@@ -16,11 +19,12 @@ public final class AutoTreeChop {
     private AutoTreeChop() {}
 
     public static boolean enabled = false;
-    private static final int LOGS_PER_BATCH = 4;
+    private static final int LOGS_PER_BATCH = 3;
     private static BlockPos targetLog;
     private static BlockPos breakingLog;
     private static BlockPos obstacleBlock;
     private static Vec3d batchCenter;
+    private static Vec3d lastTreeCenter;
     private static int choppedInBatch;
     private static int stuckTicks;
     private static int collectingTicks;
@@ -37,12 +41,13 @@ public final class AutoTreeChop {
             return;
         }
 
-        // After four logs, collect drops close to those logs before selecting another tree.
+        // After three logs, collect nearby drops and move on to a different tree.
         if (choppedInBatch >= LOGS_PER_BATCH) {
             if (batchCenter == null) {
                 choppedInBatch = 0;
                 return;
             }
+            lastTreeCenter = batchCenter;
             ItemEntity drop = nearestDrop(client, batchCenter);
             if (drop != null && client.player.squaredDistanceTo(drop) > 2.25) {
                 collectingTicks = 0;
@@ -72,6 +77,10 @@ public final class AutoTreeChop {
         }
 
         Vec3d center = Vec3d.ofCenter(targetLog);
+        if (client.player.squaredDistanceTo(center) <= 20.25
+                && breakObstructionBeforeLog(client, targetLog)) {
+            return;
+        }
         if (client.player.squaredDistanceTo(center) > 16.0) {
             breakingLog = null;
             walkToward(client, center);
@@ -102,6 +111,38 @@ public final class AutoTreeChop {
             breakingLog = null;
             stuckTicks = 0;
         }
+    }
+
+    /**
+     * Mine any solid block between the player and the selected log before chopping it.
+     */
+    private static boolean breakObstructionBeforeLog(MinecraftClient client, BlockPos log) {
+        Vec3d eye = client.player.getEyePos();
+        Vec3d target = Vec3d.ofCenter(log);
+        BlockHitResult hit = client.world.raycast(new RaycastContext(
+                eye, target, RaycastContext.ShapeType.OUTLINE,
+                RaycastContext.FluidHandling.NONE, client.player));
+
+        if (hit.getType() != HitResult.Type.BLOCK || hit.getBlockPos().equals(log)) {
+            obstacleBlock = null;
+            return false;
+        }
+
+        BlockPos obstruction = hit.getBlockPos().toImmutable();
+        if (client.world.getBlockState(obstruction).isAir()) {
+            obstacleBlock = null;
+            return false;
+        }
+
+        stopHorizontal(client);
+        Direction side = hit.getSide();
+        if (!obstruction.equals(obstacleBlock)) {
+            obstacleBlock = obstruction;
+            client.interactionManager.attackBlock(obstruction, side);
+        }
+        client.interactionManager.updateBlockBreakingProgress(obstruction, side);
+        client.player.swingHand(Hand.MAIN_HAND);
+        return true;
     }
 
     private static void handleObstacle(MinecraftClient client) {
@@ -147,12 +188,22 @@ public final class AutoTreeChop {
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
         for (BlockPos pos : BlockPos.iterate(origin.add(-12, -3, -12), origin.add(12, 12, 12))) {
+            if (lastTreeCenter != null) {
+                double dx = pos.getX() + 0.5 - lastTreeCenter.x;
+                double dz = pos.getZ() + 0.5 - lastTreeCenter.z;
+                if (dx * dx + dz * dz < 36.0) continue;
+            }
             if (!isLog(client, pos)) continue;
             double distance = client.player.squaredDistanceTo(Vec3d.ofCenter(pos));
             if (distance < bestDistance) {
                 bestDistance = distance;
                 best = pos.toImmutable();
             }
+        }
+        if (best == null && lastTreeCenter != null) {
+            // No other tree is in range: allow the previous area again rather than idling.
+            lastTreeCenter = null;
+            return findNearestLog(client);
         }
         return best;
     }
@@ -214,6 +265,7 @@ public final class AutoTreeChop {
         breakingLog = null;
         obstacleBlock = null;
         batchCenter = null;
+        lastTreeCenter = null;
         choppedInBatch = 0;
         stuckTicks = 0;
         collectingTicks = 0;
