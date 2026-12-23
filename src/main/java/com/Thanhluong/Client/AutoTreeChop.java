@@ -44,18 +44,14 @@ public final class AutoTreeChop {
                 return;
             }
             ItemEntity drop = nearestDrop(client, batchCenter);
-            if (drop != null) {
+            if (drop != null && client.player.squaredDistanceTo(drop) > 2.25) {
                 collectingTicks = 0;
-                if (client.player.squaredDistanceTo(drop) > 2.25) {
-                    walkToward(client, drop.getPos());
-                    handleObstacle(client);
-                    return;
-                }
-                // Stay near the drop briefly so the pickup delay can complete.
-                stopHorizontal(client);
-                collectingTicks++;
+                // Use entity coordinates for compatibility with this Minecraft mapping.
+                walkToward(client, new Vec3d(drop.getX(), drop.getY(), drop.getZ()));
+                handleObstacle(client);
                 return;
             }
+            // Stay near the drop (or wait for it to despawn after pickup) briefly.
             stopHorizontal(client);
             if (++collectingTicks < 15) return;
             choppedInBatch = 0;
