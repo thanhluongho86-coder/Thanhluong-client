@@ -39,7 +39,7 @@ public final class Freecam {
         // Keep the real player stationary while moving only the render camera.
         client.player.setVelocity(Vec3d.ZERO);
         long window = client.getWindow().getHandle();
-        double forward = key(window, GLFW.GLFW_KEY_W) - key(window, GLFW.GLFW_KEY_S);
+        double forward = key(window, GLFW.GLFW_KEY_KP_MULTIPLY) - key(window, GLFW.GLFW_KEY_S);
         double side = key(window, GLFW.GLFW_KEY_D) - key(window, GLFW.GLFW_KEY_A);
         double vertical = key(window, GLFW.GLFW_KEY_SPACE) - key(window, GLFW.GLFW_KEY_LEFT_SHIFT);
         double turn = key(window, GLFW.GLFW_KEY_RIGHT) - key(window, GLFW.GLFW_KEY_LEFT);
