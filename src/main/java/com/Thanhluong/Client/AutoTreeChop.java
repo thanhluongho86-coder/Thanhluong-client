@@ -25,6 +25,7 @@ public final class AutoTreeChop {
     private static BlockPos obstacleBlock;
     private static Vec3d batchCenter;
     private static Vec3d lastTreeCenter;
+    private static Vec3d exploreTarget;
     private static int choppedInBatch;
     private static int stuckTicks;
     private static int collectingTicks;
@@ -49,14 +50,15 @@ public final class AutoTreeChop {
             }
             lastTreeCenter = batchCenter;
             ItemEntity drop = nearestDrop(client, batchCenter);
-            if (drop != null && client.player.squaredDistanceTo(drop) > 2.25) {
-                collectingTicks = 0;
-                // Use entity coordinates for compatibility with this Minecraft mapping.
+            if (drop != null && client.player.squaredDistanceTo(drop) > 2.25
+                    && collectingTicks < 40) {
+                // Bound collection time: an unreachable drop must never trap the tree loop.
+                collectingTicks++;
                 walkToward(client, new Vec3d(drop.getX(), drop.getY(), drop.getZ()));
                 handleObstacle(client);
                 return;
             }
-            // Stay near the drop (or wait for it to despawn after pickup) briefly.
+            // Stop waiting after a short pickup window, even if a drop is unreachable.
             stopHorizontal(client);
             if (++collectingTicks < 15) return;
             choppedInBatch = 0;
@@ -64,6 +66,7 @@ public final class AutoTreeChop {
             targetLog = null;
             breakingLog = null;
             collectingTicks = 0;
+            exploreTarget = null;
         }
 
         if (targetLog == null || !isLog(client, targetLog)) {
@@ -71,7 +74,29 @@ public final class AutoTreeChop {
             breakingLog = null;
             stuckTicks = 0;
             if (targetLog == null) {
-                stopHorizontal(client);
+                // No other tree nearby: walk outward in short hops and keep searching.
+                if (lastTreeCenter != null) {
+                    if (exploreTarget == null
+                            || client.player.squaredDistanceTo(exploreTarget) < 2.25) {
+                        double dx = client.player.getX() - lastTreeCenter.x;
+                        double dz = client.player.getZ() - lastTreeCenter.z;
+                        double length = Math.sqrt(dx * dx + dz * dz);
+                        if (length < 0.1) {
+                            double yaw = Math.toRadians(client.player.getYaw());
+                            dx = -Math.sin(yaw);
+                            dz = Math.cos(yaw);
+                            length = 1.0;
+                        }
+                        exploreTarget = new Vec3d(
+                                client.player.getX() + dx / length * 8.0,
+                                client.player.getY(),
+                                client.player.getZ() + dz / length * 8.0);
+                    }
+                    walkToward(client, exploreTarget);
+                    handleObstacle(client);
+                } else {
+                    stopHorizontal(client);
+                }
                 return;
             }
         }
@@ -104,7 +129,6 @@ public final class AutoTreeChop {
 
         if (!isLog(client, targetLog)) {
             if (batchCenter == null) batchCenter = center;
-            else batchCenter = batchCenter.add(center).multiply(0.5);
             choppedInBatch++;
             targetLog = null;
             breakingLog = null;
@@ -203,11 +227,6 @@ public final class AutoTreeChop {
                 best = pos.toImmutable();
             }
         }
-        if (best == null && lastTreeCenter != null) {
-            // No other tree is in range: allow the previous area again rather than idling.
-            lastTreeCenter = null;
-            return findNearestLog(client);
-        }
         return best;
     }
 
@@ -269,6 +288,7 @@ public final class AutoTreeChop {
         obstacleBlock = null;
         batchCenter = null;
         lastTreeCenter = null;
+        exploreTarget = null;
         choppedInBatch = 0;
         stuckTicks = 0;
         collectingTicks = 0;
