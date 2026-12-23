@@ -2,6 +2,7 @@ package com.thanhluong.client.mixin;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.Mouse;
+import net.minecraft.client.input.MouseInput;
 import net.minecraft.sound.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Mixin;
@@ -12,11 +13,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Mouse.class)
 public abstract class MouseClickSoundMixin {
     @Inject(method = "onMouseButton", at = @At("HEAD"))
-    private void thanhluong$playSurvivalMouseClick(long window, int button,
-                                                    int action, int modifiers, CallbackInfo ci) {
+    private void thanhluong$playSurvivalMouseClick(long window, MouseInput input,
+                                                    int action, CallbackInfo ci) {
         if (action != GLFW.GLFW_PRESS
-                || (button != GLFW.GLFW_MOUSE_BUTTON_LEFT
-                && button != GLFW.GLFW_MOUSE_BUTTON_RIGHT)) return;
+                || (input.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT
+                && input.button() != GLFW.GLFW_MOUSE_BUTTON_RIGHT)) return;
 
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player != null && client.world != null && client.currentScreen == null) {
