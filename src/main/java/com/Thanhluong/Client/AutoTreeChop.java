@@ -26,6 +26,7 @@ public final class AutoTreeChop {
     private static BlockPos obstacleBlock;
     private static Vec3d batchCenter;
     private static Vec3d lastTreeCenter;
+    private static final List<Vec3d> completedTreeCenters = new ArrayList<>();
     private static Vec3d exploreTarget;
     private static int choppedInBatch;
     private static int stuckTicks;
@@ -49,6 +50,8 @@ public final class AutoTreeChop {
         if (choppedInBatch >= LOGS_PER_BATCH) {
             if (batchCenter != null) {
                 lastTreeCenter = batchCenter;
+                if (completedTreeCenters.size() >= 128) completedTreeCenters.remove(0);
+                completedTreeCenters.add(batchCenter);
                 collectingCenter = batchCenter;
             }
             choppedInBatch = 0;
@@ -66,10 +69,19 @@ public final class AutoTreeChop {
         if (collectingCenter != null) {
             collectingTicks++;
             ItemEntity drop = nearestDrop(client, collectingCenter);
-            if (drop != null && collectingTicks <= 80) {
+            if (drop != null && collectingTicks <= 160) {
                 collectionQuietTicks = 0;
                 Vec3d dropPos = new Vec3d(drop.getX(), drop.getY(), drop.getZ());
-                if (client.player.squaredDistanceTo(dropPos) > 2.25) {
+                BlockPos leaf = leafBelowDrop(client, dropPos);
+                if (leaf != null) {
+                    stopHorizontal(client);
+                    if (!leaf.equals(obstacleBlock)) {
+                        obstacleBlock = leaf;
+                        client.interactionManager.attackBlock(leaf, Direction.UP);
+                    }
+                    client.interactionManager.updateBlockBreakingProgress(leaf, Direction.UP);
+                    client.player.swingHand(Hand.MAIN_HAND);
+                } else if (client.player.squaredDistanceTo(dropPos) > 2.25) {
                     walkToward(client, dropPos);
                     handleObstacle(client);
                 } else {
@@ -78,7 +90,7 @@ public final class AutoTreeChop {
             } else {
                 stopHorizontal(client);
                 collectionQuietTicks++;
-                if (collectionQuietTicks >= 12 || collectingTicks > 80) {
+                if (collectionQuietTicks >= 12 || collectingTicks > 160) {
                     collectingCenter = null;
                     collectingTicks = 0;
                     collectionQuietTicks = 0;
@@ -239,16 +251,18 @@ public final class AutoTreeChop {
         for (BlockPos pos : BlockPos.iterate(origin.add(-12, -3, -12), origin.add(12, 12, 12))) {
             if (!isLog(client, pos)) continue;
 
-            // Keep selecting logs from the current tree; exclude the previous tree
-            // only after its batch has finished.
             if (batchCenter != null) {
                 double dx = pos.getX() + 0.5 - batchCenter.x;
                 double dz = pos.getZ() + 0.5 - batchCenter.z;
                 if (dx * dx + dz * dz > 36.0) continue;
-            } else if (lastTreeCenter != null) {
-                double dx = pos.getX() + 0.5 - lastTreeCenter.x;
-                double dz = pos.getZ() + 0.5 - lastTreeCenter.z;
-                if (dx * dx + dz * dz < 25.0) continue;
+            } else {
+                boolean completed = false;
+                for (Vec3d done : completedTreeCenters) {
+                    double dx = pos.getX() + 0.5 - done.x;
+                    double dz = pos.getZ() + 0.5 - done.z;
+                    if (dx * dx + dz * dz < 25.0) { completed = true; break; }
+                }
+                if (completed) continue;
             }
             double distance = client.player.squaredDistanceTo(Vec3d.ofCenter(pos));
             if (distance < bestDistance) {
@@ -261,6 +275,19 @@ public final class AutoTreeChop {
 
     private static boolean isLog(MinecraftClient client, BlockPos pos) {
         return client.world.getBlockState(pos).isIn(BlockTags.LOGS);
+    }
+
+    private static BlockPos leafBelowDrop(MinecraftClient client, Vec3d drop) {
+        if (drop.y - client.player.getY() < 2.0) return null;
+        BlockPos base = BlockPos.ofFloored(drop);
+        BlockPos best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.iterate(base.add(-2, -5, -2), base.add(2, -1, 2))) {
+            if (!client.world.getBlockState(pos).isIn(BlockTags.LEAVES)) continue;
+            double distance = client.player.squaredDistanceTo(Vec3d.ofCenter(pos));
+            if (distance < bestDistance) { bestDistance = distance; best = pos.toImmutable(); }
+        }
+        return best;
     }
 
     private static ItemEntity nearestDrop(MinecraftClient client, Vec3d around) {
@@ -318,6 +345,7 @@ public final class AutoTreeChop {
         obstacleBlock = null;
         batchCenter = null;
         lastTreeCenter = null;
+        completedTreeCenters.clear();
         exploreTarget = null;
         choppedInBatch = 0;
         stuckTicks = 0;
