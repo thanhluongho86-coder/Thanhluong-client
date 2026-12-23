@@ -30,9 +30,9 @@ public final class Freecam {
     public static void tick(MinecraftClient client) {
         if (!enabled || client.player == null || position == null) return;
         long window = client.getWindow().getHandle();
-        double forward = key(window, GLFW.GLFW_KEY_I) - key(window, GLFW.GLFW_KEY_K);
-        double side = key(window, GLFW.GLFW_KEY_L) - key(window, GLFW.GLFW_KEY_J);
-        double vertical = key(window, GLFW.GLFW_KEY_U) - key(window, GLFW.GLFW_KEY_O);
+        double forward = key(window, GLFW.GLFW_KEY_W) - key(window, GLFW.GLFW_KEY_S);
+        double side = key(window, GLFW.GLFW_KEY_D) - key(window, GLFW.GLFW_KEY_A);
+        double vertical = key(window, GLFW.GLFW_KEY_SPACE) - key(window, GLFW.GLFW_KEY_LEFT_SHIFT);
         double turn = key(window, GLFW.GLFW_KEY_RIGHT) - key(window, GLFW.GLFW_KEY_LEFT);
         double tilt = key(window, GLFW.GLFW_KEY_DOWN) - key(window, GLFW.GLFW_KEY_UP);
         yaw += (float) (turn * 2.5);
