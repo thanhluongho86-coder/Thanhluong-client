@@ -5,7 +5,9 @@
   "client": [
     "HandledScreenMixin",
     "CameraMixin",
-    "CameraUpdateMixin"
+    "CameraUpdateMixin",
+    "KeyboardClickSoundMixin",
+    "MouseClickSoundMixin"
   ],
   "injectors": {
     "defaultRequire": 1
