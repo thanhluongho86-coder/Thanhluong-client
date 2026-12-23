@@ -162,6 +162,13 @@ public final class AutoTreeChop {
             targetLog = null;
             breakingLog = null;
             stuckTicks = 0;
+            // Stop the attack input in the SAME tick the third log is confirmed
+            // gone. Waiting until the next tick can let vanilla process one
+            // additional attack against the next selected log.
+            if (choppedInBatch >= LOGS_PER_BATCH) {
+                stopHorizontal(client);
+                return;
+            }
         } else if (++stuckTicks > 240) {
             // Do not retry a block/tree forever. Quarantine this tree and collect
             // whatever it dropped before selecting a different tree.
