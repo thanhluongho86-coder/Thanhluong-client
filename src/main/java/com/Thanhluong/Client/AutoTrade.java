@@ -28,7 +28,7 @@ public final class AutoTrade {
         if (searchText == null || searchText.isBlank()) return;
 
         var handler = client.player.currentScreenHandler;
-        if (handler == null || handler.getSlotCount() < 3) return;
+        if (handler == null || handler.slots.size() < 3) return;
 
         if (handler.syncId != lastSyncId) {
             lastSyncId = handler.syncId;
