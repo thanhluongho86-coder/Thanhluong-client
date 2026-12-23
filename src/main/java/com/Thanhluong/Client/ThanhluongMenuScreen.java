@@ -3,6 +3,7 @@ package com.thanhluong.client;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
+import net.minecraft.sound.SoundEvents;
 
 public final class ThanhluongMenuScreen extends Screen {
     public ThanhluongMenuScreen() { super(Text.literal("Thanhluong Client")); }
@@ -23,19 +24,32 @@ public final class ThanhluongMenuScreen extends Screen {
                 value -> Freecam.toggle(client), x, y + 81);
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Auto Trade Settings"),
-                button -> client.setScreen(new AutoTradeSettingsScreen()))
+                button -> {
+                    playButtonSound();
+                    client.setScreen(new AutoTradeSettingsScreen());
+                })
                 .dimensions(x, y + 108, width, height).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Đóng"), button -> close())
+        addDrawableChild(ButtonWidget.builder(Text.literal("Đóng"), button -> {
+                    playButtonSound();
+                    close();
+                })
                 .dimensions(x, y + 135, width, height).build());
     }
 
     private void addToggle(String name, java.util.function.BooleanSupplier getter,
                            java.util.function.Consumer<Boolean> setter, int x, int y) {
         addDrawableChild(ButtonWidget.builder(getText(name, getter.getAsBoolean()), button -> {
+            playButtonSound();
             boolean next = !getter.getAsBoolean();
             setter.accept(next);
             button.setMessage(getText(name, getter.getAsBoolean()));
         }).dimensions(x, y, 220, 22).build());
+    }
+
+    private void playButtonSound() {
+        if (client != null && client.player != null) {
+            client.player.playSound(SoundEvents.UI_BUTTON_CLICK, 0.7f, 1.5f);
+        }
     }
 
     private Text getText(String name, boolean enabled) {
