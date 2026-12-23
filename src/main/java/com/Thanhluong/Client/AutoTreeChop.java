@@ -68,7 +68,7 @@ public final class AutoTreeChop {
             ItemEntity drop = nearestDrop(client, collectingCenter);
             if (drop != null && collectingTicks <= 80) {
                 collectionQuietTicks = 0;
-                Vec3d dropPos = drop.getPos();
+                Vec3d dropPos = new Vec3d(drop.getX(), drop.getY(), drop.getZ());
                 if (client.player.squaredDistanceTo(dropPos) > 2.25) {
                     walkToward(client, dropPos);
                     handleObstacle(client);
