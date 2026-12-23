@@ -15,7 +15,7 @@ public final class ThanhluongMenuScreen extends Screen {
         int width = 220;
         int height = 22;
         int x = (this.width - width) / 2;
-        int y = this.height / 2 - 25;
+        int y = this.height / 2 - 55;
 
         addToggle("Auto Totem",
                 () -> ThanhluongFeatures.autoTotem,
@@ -28,9 +28,14 @@ public final class ThanhluongMenuScreen extends Screen {
                 x, y + 30);
 
         addDrawableChild(ButtonWidget.builder(
+                Text.literal("Auto Trade Settings"),
+                button -> client.setScreen(new AutoTradeSettingsScreen())
+        ).dimensions(x, y + 60, width, height).build());
+
+        addDrawableChild(ButtonWidget.builder(
                 Text.literal("Đóng"),
                 button -> close()
-        ).dimensions(x, y + 65, width, height).build());
+        ).dimensions(x, y + 90, width, height).build());
     }
 
     private void addToggle(
