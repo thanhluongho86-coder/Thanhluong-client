@@ -77,6 +77,9 @@ public final class AutoTreeChop {
         }
 
         Vec3d center = Vec3d.ofCenter(targetLog);
+        if (client.player.squaredDistanceTo(center) <= 20.25) {
+            lookAt(client, center);
+        }
         if (client.player.squaredDistanceTo(center) <= 20.25
                 && breakObstructionBeforeLog(client, targetLog)) {
             return;
