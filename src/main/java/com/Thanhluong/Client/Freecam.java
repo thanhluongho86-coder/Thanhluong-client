@@ -14,21 +14,30 @@ public final class Freecam {
     private static Vec3d position;
     private static float yaw;
     private static float pitch;
+    private static boolean previousNoGravity;
 
     public static void toggle(MinecraftClient client) {
+        if (client.player == null) return;
         enabled = !enabled;
-        if (enabled && client.player != null) {
+        if (enabled) {
             Camera camera = client.gameRenderer.getCamera();
-            position = client.player.getCameraPosVec(1.0f);
+            position = camera.getPos();
             yaw = camera.getYaw();
             pitch = camera.getPitch();
+            previousNoGravity = client.player.hasNoGravity();
+            client.player.setNoGravity(true);
+            client.player.setVelocity(Vec3d.ZERO);
         } else {
             position = null;
+            client.player.setNoGravity(previousNoGravity);
+            client.player.setVelocity(Vec3d.ZERO);
         }
     }
 
     public static void tick(MinecraftClient client) {
         if (!enabled || client.player == null || position == null) return;
+        // Keep the real player stationary while moving only the render camera.
+        client.player.setVelocity(Vec3d.ZERO);
         long window = client.getWindow().getHandle();
         double forward = key(window, GLFW.GLFW_KEY_W) - key(window, GLFW.GLFW_KEY_S);
         double side = key(window, GLFW.GLFW_KEY_D) - key(window, GLFW.GLFW_KEY_A);
@@ -37,11 +46,12 @@ public final class Freecam {
         double tilt = key(window, GLFW.GLFW_KEY_DOWN) - key(window, GLFW.GLFW_KEY_UP);
         yaw += (float) (turn * 2.5);
         pitch = (float) Math.max(-89, Math.min(89, pitch + tilt * 2.0));
+
         double radians = Math.toRadians(yaw);
-        Vec3d direction = new Vec3d(-Math.sin(radians), 0, Math.cos(radians));
-        Vec3d strafe = new Vec3d(Math.cos(radians), 0, Math.sin(radians));
-        position = position.add(direction.multiply(forward * speed))
-                .add(strafe.multiply(side * speed))
+        Vec3d forwardVector = new Vec3d(-Math.sin(radians), 0, Math.cos(radians));
+        Vec3d strafeVector = new Vec3d(Math.cos(radians), 0, Math.sin(radians));
+        position = position.add(forwardVector.multiply(forward * speed))
+                .add(strafeVector.multiply(side * speed))
                 .add(0, vertical * speed, 0);
     }
 

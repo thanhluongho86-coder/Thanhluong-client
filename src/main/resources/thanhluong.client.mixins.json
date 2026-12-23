@@ -4,7 +4,8 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "HandledScreenMixin",
-    "CameraMixin"
+    "CameraMixin",
+    "CameraUpdateMixin"
   ],
   "injectors": {
     "defaultRequire": 1

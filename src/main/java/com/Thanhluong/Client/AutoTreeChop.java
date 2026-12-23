@@ -15,64 +15,75 @@ import java.util.List;
 
 public final class AutoTreeChop {
     private AutoTreeChop() {}
+
     public static boolean enabled = false;
     private static BlockPos targetLog;
     private static Vec3d pickupTarget;
-    private static int idleTicks;
+    private static boolean ownsMovement;
+    private static int stuckTicks;
 
     public static void tick(MinecraftClient client) {
-        if (!enabled || client.player == null || client.world == null
+        // Do not touch movement keys while this feature is disabled.
+        if (!enabled) return;
+        if (client.player == null || client.world == null
                 || client.interactionManager == null || client.currentScreen != null) {
-            stop(client);
+            releaseMovement(client);
+            targetLog = null;
+            pickupTarget = null;
             return;
         }
 
         if (pickupTarget != null) {
             ItemEntity item = nearestDrop(client, pickupTarget);
-            if (item != null && client.player.squaredDistanceTo(item) > 1.8) {
+            if (item != null && client.player.squaredDistanceTo(item) > 2.25) {
                 walkToward(client, new Vec3d(item.getX(), item.getY(), item.getZ()));
                 return;
             }
             pickupTarget = null;
-            stopWalking(client);
+            releaseMovement(client);
         }
 
         if (targetLog == null || !isLog(client, targetLog)) {
-            targetLog = findNearestTreeLog(client);
+            targetLog = findNearestBaseLog(client);
+            stuckTicks = 0;
             if (targetLog == null) {
-                stopWalking(client);
+                releaseMovement(client);
                 return;
             }
         }
 
         Vec3d center = Vec3d.ofCenter(targetLog);
-        Vec3d playerPos = new Vec3d(client.player.getX(), client.player.getY(), client.player.getZ());
-        if (playerPos.squaredDistanceTo(center) > 16.0) {
+        double distanceSq = client.player.squaredDistanceTo(center);
+        if (distanceSq > 20.25) {
             walkToward(client, center);
             return;
         }
 
-        stopWalking(client);
-        if (client.player.squaredDistanceTo(center) <= 25.0) {
-            client.interactionManager.attackBlock(targetLog, Direction.UP);
+        releaseMovement(client);
+        lookAt(client, center);
+        Direction side = Direction.UP;
+        if (distanceSq <= 20.25) {
+            client.interactionManager.attackBlock(targetLog, side);
+            client.interactionManager.updateBlockBreakingProgress(targetLog, side);
             client.player.swingHand(Hand.MAIN_HAND);
         }
 
         if (!isLog(client, targetLog)) {
             pickupTarget = center;
             targetLog = null;
-            idleTicks = 0;
-        } else if (++idleTicks > 100) {
+            stuckTicks = 0;
+        } else if (++stuckTicks > 180) {
+            // Abandon an unreachable/very hard target instead of freezing the routine.
             targetLog = null;
-            idleTicks = 0;
+            stuckTicks = 0;
         }
     }
 
-    private static BlockPos findNearestTreeLog(MinecraftClient client) {
+    private static BlockPos findNearestBaseLog(MinecraftClient client) {
         BlockPos origin = client.player.getBlockPos();
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
-        for (BlockPos pos : BlockPos.iterate(origin.add(-12, -4, -12), origin.add(12, 12, 12))) {
+        for (BlockPos pos : BlockPos.iterate(origin.add(-14, -4, -14), origin.add(14, 14, 14))) {
             if (!isLog(client, pos) || isLog(client, pos.down())) continue;
             double distance = client.player.squaredDistanceTo(Vec3d.ofCenter(pos));
             if (distance < bestDistance) {
@@ -89,7 +100,7 @@ public final class AutoTreeChop {
     }
 
     private static ItemEntity nearestDrop(MinecraftClient client, Vec3d around) {
-        Box area = new Box(around, around).expand(9, 5, 9);
+        Box area = new Box(around, around).expand(12, 6, 12);
         List<ItemEntity> drops = client.world.getEntitiesByClass(ItemEntity.class, area,
                 entity -> entity.isAlive() && !entity.getStack().isEmpty());
         return drops.stream().min(Comparator.comparingDouble(
@@ -97,25 +108,29 @@ public final class AutoTreeChop {
     }
 
     private static void walkToward(MinecraftClient client, Vec3d destination) {
-        Vec3d playerPos = new Vec3d(client.player.getX(), client.player.getY(), client.player.getZ());
-        Vec3d delta = destination.subtract(playerPos);
+        Vec3d delta = destination.subtract(client.player.getPos());
         client.player.setYaw((float) Math.toDegrees(Math.atan2(-delta.x, delta.z)));
         client.options.forwardKey.setPressed(true);
         client.options.sprintKey.setPressed(true);
         client.options.jumpKey.setPressed(false);
+        ownsMovement = true;
     }
 
-    private static void stopWalking(MinecraftClient client) {
-        if (client.options == null) return;
+    private static void lookAt(MinecraftClient client, Vec3d target) {
+        Vec3d eye = client.player.getEyePos();
+        Vec3d delta = target.subtract(eye);
+        double horizontal = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
+        float yaw = (float) Math.toDegrees(Math.atan2(-delta.x, delta.z));
+        float pitch = (float) -Math.toDegrees(Math.atan2(delta.y, horizontal));
+        client.player.setYaw(yaw);
+        client.player.setPitch(pitch);
+    }
+
+    private static void releaseMovement(MinecraftClient client) {
+        if (!ownsMovement || client.options == null) return;
         client.options.forwardKey.setPressed(false);
         client.options.sprintKey.setPressed(false);
         client.options.jumpKey.setPressed(false);
-    }
-
-    private static void stop(MinecraftClient client) {
-        stopWalking(client);
-        targetLog = null;
-        pickupTarget = null;
-        idleTicks = 0;
+        ownsMovement = false;
     }
 }
