@@ -1,6 +1,5 @@
 package com.thanhluong.client;
 
-import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.registry.tag.BlockTags;
@@ -23,11 +22,14 @@ public final class AutoTreeChop {
     private static int stuckTicks;
 
     public static void tick(MinecraftClient client) {
+        // When the feature is OFF, it must not modify player movement at all.
+        // Previously stopHorizontal() ran every tick here and cancelled vanilla
+        // movement, making the player appear extremely slow or unable to move.
         if (!enabled) {
-            stopHorizontal(client);
             targetLog = null;
             breakingLog = null;
             pickupTarget = null;
+            stuckTicks = 0;
             return;
         }
         if (client.player == null || client.world == null || client.interactionManager == null
