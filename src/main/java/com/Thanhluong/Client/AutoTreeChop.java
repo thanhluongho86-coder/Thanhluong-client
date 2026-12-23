@@ -117,18 +117,27 @@ public final class AutoTreeChop {
         }
         // If jumping has not cleared the collision, mine the block directly ahead
         // at torso height. Do not target logs here; those belong to the tree batch.
-        if (stuckTicks > 12 && client.player.isOnGround()) {
+        if (stuckTicks > 8) {
             Direction direction = client.player.getHorizontalFacing();
-            BlockPos ahead = client.player.getBlockPos().offset(direction).up();
-            if (!client.world.getBlockState(ahead).isAir()
-                    && !isLog(client, ahead)
-                    && client.player.squaredDistanceTo(Vec3d.ofCenter(ahead)) <= 25.0) {
-                if (!ahead.equals(obstacleBlock)) {
-                    obstacleBlock = ahead.toImmutable();
-                    client.interactionManager.attackBlock(ahead, direction.getOpposite());
+            BlockPos base = client.player.getBlockPos().offset(direction);
+            BlockPos leaf = null;
+            // Check the full body height: leaves can block the feet, torso, or head.
+            for (int y = 0; y <= 2; y++) {
+                BlockPos candidate = base.up(y);
+                if (client.world.getBlockState(candidate).isIn(BlockTags.LEAVES)) {
+                    leaf = candidate.toImmutable();
+                    break;
                 }
-                client.interactionManager.updateBlockBreakingProgress(ahead, direction.getOpposite());
+            }
+            if (leaf != null) {
+                if (!leaf.equals(obstacleBlock)) {
+                    obstacleBlock = leaf;
+                    client.interactionManager.attackBlock(leaf, direction.getOpposite());
+                }
+                client.interactionManager.updateBlockBreakingProgress(leaf, direction.getOpposite());
                 client.player.swingHand(Hand.MAIN_HAND);
+            } else {
+                obstacleBlock = null;
             }
         }
     }
@@ -171,14 +180,15 @@ public final class AutoTreeChop {
         double yaw = Math.atan2(-delta.x, delta.z);
         client.player.setYaw((float) Math.toDegrees(yaw));
         double speed = client.player.isOnGround() ? 0.22 : 0.12;
+        // Use the normal movement input so the server receives standard movement packets.
+        // Directly changing client velocity is frequently corrected by multiplayer servers.
+        client.options.forwardKey.setPressed(true);
         client.player.setSprinting(true);
-        client.player.setVelocity(-Math.sin(yaw) * speed,
-                client.player.getVelocity().y, Math.cos(yaw) * speed);
     }
 
     private static void stopHorizontal(MinecraftClient client) {
         if (client.player == null) return;
-        client.player.setVelocity(0.0, client.player.getVelocity().y, 0.0);
+        client.options.forwardKey.setPressed(false);
         client.player.setSprinting(false);
     }
 
