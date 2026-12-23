@@ -1,0 +1,26 @@
+package com.thanhluong.client.mixin;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Mouse;
+import net.minecraft.sound.SoundEvents;
+import org.lwjgl.glfw.GLFW;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(Mouse.class)
+public abstract class MouseClickSoundMixin {
+    @Inject(method = "onMouseButton", at = @At("HEAD"))
+    private void thanhluong$playSurvivalMouseClick(long window, int button,
+                                                    int action, int modifiers, CallbackInfo ci) {
+        if (action != GLFW.GLFW_PRESS
+                || (button != GLFW.GLFW_MOUSE_BUTTON_LEFT
+                && button != GLFW.GLFW_MOUSE_BUTTON_RIGHT)) return;
+
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player != null && client.world != null && client.currentScreen == null) {
+            client.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.45f, 1.8f);
+        }
+    }
+}
