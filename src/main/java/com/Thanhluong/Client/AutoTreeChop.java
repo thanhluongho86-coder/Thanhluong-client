@@ -1,0 +1,276 @@
+package com.thanhluong.client;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.ItemEntity;
+import net.minecraft.registry.tag.BlockTags;
+import net.minecraft.util.Hand;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.HitResult;
+import net.minecraft.world.RaycastContext;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
+
+import java.util.Comparator;
+import java.util.List;
+
+public final class AutoTreeChop {
+    private AutoTreeChop() {}
+
+    public static boolean enabled = false;
+    private static final int LOGS_PER_BATCH = 3;
+    private static BlockPos targetLog;
+    private static BlockPos breakingLog;
+    private static BlockPos obstacleBlock;
+    private static Vec3d batchCenter;
+    private static Vec3d lastTreeCenter;
+    private static int choppedInBatch;
+    private static int stuckTicks;
+    private static int collectingTicks;
+
+    public static void tick(MinecraftClient client) {
+        if (!enabled) {
+            reset();
+            return;
+        }
+        if (client.player == null || client.world == null || client.interactionManager == null
+                || client.currentScreen != null || Freecam.enabled) {
+            stopHorizontal(client);
+            reset();
+            return;
+        }
+
+        // After three logs, collect nearby drops and move on to a different tree.
+        if (choppedInBatch >= LOGS_PER_BATCH) {
+            if (batchCenter == null) {
+                choppedInBatch = 0;
+                return;
+            }
+            lastTreeCenter = batchCenter;
+            ItemEntity drop = nearestDrop(client, batchCenter);
+            if (drop != null && client.player.squaredDistanceTo(drop) > 2.25) {
+                collectingTicks = 0;
+                // Use entity coordinates for compatibility with this Minecraft mapping.
+                walkToward(client, new Vec3d(drop.getX(), drop.getY(), drop.getZ()));
+                handleObstacle(client);
+                return;
+            }
+            // Stay near the drop (or wait for it to despawn after pickup) briefly.
+            stopHorizontal(client);
+            if (++collectingTicks < 15) return;
+            choppedInBatch = 0;
+            batchCenter = null;
+            targetLog = null;
+            breakingLog = null;
+            collectingTicks = 0;
+        }
+
+        if (targetLog == null || !isLog(client, targetLog)) {
+            targetLog = findNearestLog(client);
+            breakingLog = null;
+            stuckTicks = 0;
+            if (targetLog == null) {
+                stopHorizontal(client);
+                return;
+            }
+        }
+
+        Vec3d center = Vec3d.ofCenter(targetLog);
+        if (client.player.squaredDistanceTo(center) <= 20.25) {
+            lookAt(client, center);
+        }
+        if (client.player.squaredDistanceTo(center) <= 20.25
+                && breakObstructionBeforeLog(client, targetLog)) {
+            return;
+        }
+        if (client.player.squaredDistanceTo(center) > 16.0) {
+            breakingLog = null;
+            walkToward(client, center);
+            handleObstacle(client);
+            return;
+        }
+
+        stopHorizontal(client);
+        lookAt(client, center);
+        Direction face = facingFromPlayer(client, targetLog);
+        if (!targetLog.equals(breakingLog)) {
+            client.interactionManager.attackBlock(targetLog, face);
+            breakingLog = targetLog.toImmutable();
+            stuckTicks = 0;
+        }
+        client.interactionManager.updateBlockBreakingProgress(targetLog, face);
+        client.player.swingHand(Hand.MAIN_HAND);
+
+        if (!isLog(client, targetLog)) {
+            if (batchCenter == null) batchCenter = center;
+            else batchCenter = batchCenter.add(center).multiply(0.5);
+            choppedInBatch++;
+            targetLog = null;
+            breakingLog = null;
+            stuckTicks = 0;
+        } else if (++stuckTicks > 240) {
+            targetLog = null;
+            breakingLog = null;
+            stuckTicks = 0;
+        }
+    }
+
+    /**
+     * Mine any solid block between the player and the selected log before chopping it.
+     */
+    private static boolean breakObstructionBeforeLog(MinecraftClient client, BlockPos log) {
+        Vec3d eye = client.player.getEyePos();
+        Vec3d target = Vec3d.ofCenter(log);
+        BlockHitResult hit = client.world.raycast(new RaycastContext(
+                eye, target, RaycastContext.ShapeType.OUTLINE,
+                RaycastContext.FluidHandling.NONE, client.player));
+
+        if (hit.getType() != HitResult.Type.BLOCK || hit.getBlockPos().equals(log)) {
+            obstacleBlock = null;
+            return false;
+        }
+
+        BlockPos obstruction = hit.getBlockPos().toImmutable();
+        if (client.world.getBlockState(obstruction).isAir()) {
+            obstacleBlock = null;
+            return false;
+        }
+
+        stopHorizontal(client);
+        Direction side = hit.getSide();
+        if (!obstruction.equals(obstacleBlock)) {
+            obstacleBlock = obstruction;
+            client.interactionManager.attackBlock(obstruction, side);
+        }
+        client.interactionManager.updateBlockBreakingProgress(obstruction, side);
+        client.player.swingHand(Hand.MAIN_HAND);
+        return true;
+    }
+
+    private static void handleObstacle(MinecraftClient client) {
+        if (client.player == null || !client.player.horizontalCollision) {
+            stuckTicks = 0;
+            obstacleBlock = null;
+            return;
+        }
+        stuckTicks++;
+        if (client.player.isOnGround()) {
+            // Jump over low obstacles first.
+            client.player.jump();
+        }
+        // If jumping has not cleared the collision, mine the block directly ahead
+        // at torso height. Do not target logs here; those belong to the tree batch.
+        if (stuckTicks > 8) {
+            Direction direction = client.player.getHorizontalFacing();
+            BlockPos base = client.player.getBlockPos().offset(direction);
+            BlockPos leaf = null;
+            // Check the full body height: leaves can block the feet, torso, or head.
+            for (int y = 0; y <= 2; y++) {
+                BlockPos candidate = base.up(y);
+                if (client.world.getBlockState(candidate).isIn(BlockTags.LEAVES)) {
+                    leaf = candidate.toImmutable();
+                    break;
+                }
+            }
+            if (leaf != null) {
+                if (!leaf.equals(obstacleBlock)) {
+                    obstacleBlock = leaf;
+                    client.interactionManager.attackBlock(leaf, direction.getOpposite());
+                }
+                client.interactionManager.updateBlockBreakingProgress(leaf, direction.getOpposite());
+                client.player.swingHand(Hand.MAIN_HAND);
+            } else {
+                obstacleBlock = null;
+            }
+        }
+    }
+
+    private static BlockPos findNearestLog(MinecraftClient client) {
+        BlockPos origin = client.player.getBlockPos();
+        BlockPos best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.iterate(origin.add(-12, -3, -12), origin.add(12, 12, 12))) {
+            if (lastTreeCenter != null) {
+                double dx = pos.getX() + 0.5 - lastTreeCenter.x;
+                double dz = pos.getZ() + 0.5 - lastTreeCenter.z;
+                if (dx * dx + dz * dz < 36.0) continue;
+            }
+            if (!isLog(client, pos)) continue;
+            double distance = client.player.squaredDistanceTo(Vec3d.ofCenter(pos));
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = pos.toImmutable();
+            }
+        }
+        if (best == null && lastTreeCenter != null) {
+            // No other tree is in range: allow the previous area again rather than idling.
+            lastTreeCenter = null;
+            return findNearestLog(client);
+        }
+        return best;
+    }
+
+    private static boolean isLog(MinecraftClient client, BlockPos pos) {
+        return client.world.getBlockState(pos).isIn(BlockTags.LOGS);
+    }
+
+    private static ItemEntity nearestDrop(MinecraftClient client, Vec3d around) {
+        Box area = new Box(around, around).expand(6, 4, 6);
+        List<ItemEntity> drops = client.world.getEntitiesByClass(ItemEntity.class, area,
+                entity -> entity.isAlive() && !entity.getStack().isEmpty());
+        return drops.stream().min(Comparator.comparingDouble(
+                entity -> client.player.squaredDistanceTo(entity))).orElse(null);
+    }
+
+    private static void walkToward(MinecraftClient client, Vec3d destination) {
+        Vec3d delta = destination.subtract(new Vec3d(
+                client.player.getX(), client.player.getY(), client.player.getZ()));
+        double horizontal = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
+        if (horizontal < 0.05) {
+            stopHorizontal(client);
+            return;
+        }
+        double yaw = Math.atan2(-delta.x, delta.z);
+        client.player.setYaw((float) Math.toDegrees(yaw));
+        double speed = client.player.isOnGround() ? 0.22 : 0.12;
+        // Use the normal movement input so the server receives standard movement packets.
+        // Directly changing client velocity is frequently corrected by multiplayer servers.
+        client.options.forwardKey.setPressed(true);
+        client.player.setSprinting(true);
+    }
+
+    private static void stopHorizontal(MinecraftClient client) {
+        if (client.player == null) return;
+        client.options.forwardKey.setPressed(false);
+        client.player.setSprinting(false);
+    }
+
+    private static Direction facingFromPlayer(MinecraftClient client, BlockPos pos) {
+        double dx = client.player.getX() - (pos.getX() + 0.5);
+        double dz = client.player.getZ() - (pos.getZ() + 0.5);
+        if (Math.abs(dx) > Math.abs(dz)) return dx > 0 ? Direction.EAST : Direction.WEST;
+        return dz > 0 ? Direction.SOUTH : Direction.NORTH;
+    }
+
+    private static void lookAt(MinecraftClient client, Vec3d target) {
+        Vec3d eye = client.player.getEyePos();
+        Vec3d delta = target.subtract(eye);
+        double horizontal = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
+        float yaw = (float) Math.toDegrees(Math.atan2(-delta.x, delta.z));
+        float pitch = (float) -Math.toDegrees(Math.atan2(delta.y, horizontal));
+        client.player.setYaw(yaw);
+        client.player.setPitch(pitch);
+    }
+
+    private static void reset() {
+        targetLog = null;
+        breakingLog = null;
+        obstacleBlock = null;
+        batchCenter = null;
+        lastTreeCenter = null;
+        choppedInBatch = 0;
+        stuckTicks = 0;
+        collectingTicks = 0;
+    }
+}
