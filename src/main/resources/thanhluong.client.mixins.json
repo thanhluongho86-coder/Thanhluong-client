@@ -6,7 +6,8 @@
     "HandledScreenMixin",
     "CameraMixin",
     "CameraUpdateMixin",
-    "KeyboardClickSoundMixin"
+    "KeyboardClickSoundMixin",
+    "MouseClickSoundMixin"
   ],
   "injectors": {
     "defaultRequire": 1
