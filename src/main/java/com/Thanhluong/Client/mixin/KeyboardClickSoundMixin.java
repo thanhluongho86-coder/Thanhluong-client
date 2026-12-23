@@ -2,6 +2,7 @@ package com.thanhluong.client.mixin;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.Keyboard;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.sound.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Mixin;
@@ -12,9 +13,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Keyboard.class)
 public abstract class KeyboardClickSoundMixin {
     @Inject(method = "onKey", at = @At("HEAD"))
-    private void thanhluong$playSurvivalKeyClick(long window, int key, int scancode,
-                                                  int action, int modifiers, CallbackInfo ci) {
-        if (action != GLFW.GLFW_PRESS || !isRequestedKey(key)) return;
+    private void thanhluong$playSurvivalKeyClick(long window, int action,
+                                                  KeyInput input, CallbackInfo ci) {
+        if (action != GLFW.GLFW_PRESS || !isRequestedKey(input.key())) return;
 
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player != null && client.world != null && client.currentScreen == null) {
