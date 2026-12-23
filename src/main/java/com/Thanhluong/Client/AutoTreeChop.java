@@ -169,9 +169,9 @@ public final class AutoTreeChop {
                 stopHorizontal(client);
                 return;
             }
-        } else if (++stuckTicks > 240) {
-            // Do not retry a block/tree forever. Quarantine this tree and collect
-            // whatever it dropped before selecting a different tree.
+        } else if (++stuckTicks > 60) {
+            // If a log cannot be reached or mined, abandon this tree quickly.
+            // Collect any drops, then move outward instead of staring upward forever.
             if (batchCenter != null) {
                 rememberCompletedTree(batchCenter);
                 collectingCenter = batchCenter;
@@ -255,7 +255,7 @@ public final class AutoTreeChop {
     private static BlockPos findNearestLog(MinecraftClient client) {
         BlockPos origin = client.player.getBlockPos();
         BlockPos best = null;
-        double bestDistance = Double.MAX_VALUE;
+        double bestScore = Double.MAX_VALUE;
         for (BlockPos pos : BlockPos.iterate(origin.add(-12, -3, -12), origin.add(12, 12, 12))) {
             if (!isLog(client, pos)) continue;
 
@@ -272,9 +272,15 @@ public final class AutoTreeChop {
                 }
                 if (completed) continue;
             }
-            double distance = client.player.squaredDistanceTo(Vec3d.ofCenter(pos));
-            if (distance < bestDistance) {
-                bestDistance = distance;
+            // Strongly prefer low trunk logs over canopy logs. Selecting a high
+            // log first makes the player stand still and stare upward when it
+            // cannot reach the block from the ground.
+            double dx = pos.getX() + 0.5 - client.player.getX();
+            double dz = pos.getZ() + 0.5 - client.player.getZ();
+            double dy = pos.getY() + 0.5 - client.player.getY();
+            double score = dx * dx + dz * dz + dy * dy * 4.0;
+            if (score < bestScore) {
+                bestScore = score;
                 best = pos.toImmutable();
             }
         }
