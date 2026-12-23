@@ -4,7 +4,7 @@
   "version": "0.3.0",
   "name": "Thanhluong Client",
   "icon": "icon.png",
-  "description": "Thanhluong Fabric Client Mod",
+  "description": "Thanhluong Fabric Client Mod with pixel-art icon",
   "environment": "client",
   "entrypoints": {
     "client": [
