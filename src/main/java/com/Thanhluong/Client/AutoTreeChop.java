@@ -26,6 +26,7 @@ public final class AutoTreeChop {
     private static Vec3d batchCenter;
     private static Vec3d lastTreeCenter;
     private static final List<Vec3d> completedTreeCenters = new ArrayList<>();
+    private static Object historyWorld;
     private static Vec3d exploreTarget;
     private static int choppedInBatch;
     private static int stuckTicks;
@@ -34,6 +35,10 @@ public final class AutoTreeChop {
     private static int collectionQuietTicks;
 
     public static void tick(MinecraftClient client) {
+        if (client.world != null && historyWorld != client.world) {
+            completedTreeCenters.clear();
+            historyWorld = client.world;
+        }
         if (!enabled) {
             reset();
             return;
@@ -49,8 +54,7 @@ public final class AutoTreeChop {
         if (choppedInBatch >= LOGS_PER_BATCH) {
             if (batchCenter != null) {
                 lastTreeCenter = batchCenter;
-                if (completedTreeCenters.size() >= 128) completedTreeCenters.remove(0);
-                completedTreeCenters.add(batchCenter);
+                rememberCompletedTree(batchCenter);
                 collectingCenter = batchCenter;
             }
             choppedInBatch = 0;
@@ -159,9 +163,22 @@ public final class AutoTreeChop {
             breakingLog = null;
             stuckTicks = 0;
         } else if (++stuckTicks > 240) {
+            // Do not retry a block/tree forever. Quarantine this tree and collect
+            // whatever it dropped before selecting a different tree.
+            if (batchCenter != null) {
+                rememberCompletedTree(batchCenter);
+                collectingCenter = batchCenter;
+                collectingTicks = 0;
+                collectionQuietTicks = 0;
+            }
+            choppedInBatch = 0;
+            batchCenter = null;
             targetLog = null;
             breakingLog = null;
             stuckTicks = 0;
+            exploreTarget = null;
+            stopHorizontal(client);
+            return;
         }
     }
 
@@ -244,7 +261,7 @@ public final class AutoTreeChop {
                 for (Vec3d done : completedTreeCenters) {
                     double dx = pos.getX() + 0.5 - done.x;
                     double dz = pos.getZ() + 0.5 - done.z;
-                    if (dx * dx + dz * dz < 25.0) { completed = true; break; }
+                    if (dx * dx + dz * dz < 64.0) { completed = true; break; }
                 }
                 if (completed) continue;
             }
@@ -255,6 +272,16 @@ public final class AutoTreeChop {
             }
         }
         return best;
+    }
+
+    private static void rememberCompletedTree(Vec3d center) {
+        for (Vec3d done : completedTreeCenters) {
+            double dx = center.x - done.x;
+            double dz = center.z - done.z;
+            if (dx * dx + dz * dz < 4.0) return;
+        }
+        if (completedTreeCenters.size() >= 256) completedTreeCenters.remove(0);
+        completedTreeCenters.add(center);
     }
 
     private static boolean isLog(MinecraftClient client, BlockPos pos) {
@@ -337,7 +364,6 @@ public final class AutoTreeChop {
         obstacleBlock = null;
         batchCenter = null;
         lastTreeCenter = null;
-        completedTreeCenters.clear();
         exploreTarget = null;
         choppedInBatch = 0;
         stuckTicks = 0;
