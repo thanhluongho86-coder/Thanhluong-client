@@ -1,5 +1,6 @@
 package com.thanhluong.client;
 
+import com.thanhluong.client.mixin.CameraMixin;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
 import net.minecraft.util.math.Vec3d;
@@ -16,9 +17,9 @@ public final class Freecam {
 
     public static void toggle(MinecraftClient client) {
         enabled = !enabled;
-        if (enabled && client.gameRenderer != null) {
+        if (enabled && client.player != null) {
             Camera camera = client.gameRenderer.getCamera();
-            position = camera.getPos();
+            position = client.player.getCameraPosVec(1.0f);
             yaw = camera.getYaw();
             pitch = camera.getPitch();
         } else {
@@ -50,7 +51,8 @@ public final class Freecam {
 
     public static void apply(Camera camera) {
         if (!enabled || position == null) return;
-        camera.setPos(position);
-        camera.setRotation(yaw, pitch);
+        CameraMixin accessor = (CameraMixin) (Object) camera;
+        accessor.thanhluong$setPos(position);
+        accessor.thanhluong$setRotation(yaw, pitch);
     }
 }

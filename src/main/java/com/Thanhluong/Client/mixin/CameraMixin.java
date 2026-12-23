@@ -1,16 +1,15 @@
 package com.thanhluong.client.mixin;
 
-import com.thanhluong.client.Freecam;
 import net.minecraft.client.render.Camera;
+import net.minecraft.util.math.Vec3d;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(Camera.class)
-public abstract class CameraMixin {
-    @Inject(method = "update", at = @At("TAIL"))
-    private void thanhluong$applyFreecam(CallbackInfo ci) {
-        Freecam.apply((Camera) (Object) this);
-    }
+public interface CameraMixin {
+    @Invoker("setPos")
+    void thanhluong$setPos(Vec3d position);
+
+    @Invoker("setRotation")
+    void thanhluong$setRotation(float yaw, float pitch);
 }

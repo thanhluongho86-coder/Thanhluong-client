@@ -30,7 +30,7 @@ public final class AutoTreeChop {
         if (pickupTarget != null) {
             ItemEntity item = nearestDrop(client, pickupTarget);
             if (item != null && client.player.squaredDistanceTo(item) > 1.8) {
-                walkToward(client, item.getPos());
+                walkToward(client, new Vec3d(item.getX(), item.getY(), item.getZ()));
                 return;
             }
             pickupTarget = null;
@@ -46,7 +46,8 @@ public final class AutoTreeChop {
         }
 
         Vec3d center = Vec3d.ofCenter(targetLog);
-        if (client.player.getPos().squaredDistanceTo(center) > 16.0) {
+        Vec3d playerPos = new Vec3d(client.player.getX(), client.player.getY(), client.player.getZ());
+        if (playerPos.squaredDistanceTo(center) > 16.0) {
             walkToward(client, center);
             return;
         }
@@ -96,7 +97,8 @@ public final class AutoTreeChop {
     }
 
     private static void walkToward(MinecraftClient client, Vec3d destination) {
-        Vec3d delta = destination.subtract(client.player.getPos());
+        Vec3d playerPos = new Vec3d(client.player.getX(), client.player.getY(), client.player.getZ());
+        Vec3d delta = destination.subtract(playerPos);
         client.player.setYaw((float) Math.toDegrees(Math.atan2(-delta.x, delta.z)));
         client.options.forwardKey.setPressed(true);
         client.options.sprintKey.setPressed(true);
