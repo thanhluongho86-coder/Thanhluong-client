@@ -45,7 +45,7 @@ public final class ThanhluongClient implements ClientModInitializer {
     // Short, crisp UI click to give keybind presses a keyboard-like sound cue.
     private static void playKeySound(net.minecraft.client.MinecraftClient client) {
         if (client.player != null) {
-            client.player.playSound(SoundEvents.UI_BUTTON_CLICK, 0.7f, 1.5f);
+            client.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.7f, 1.5f);
         }
     }
 }
