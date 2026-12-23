@@ -3,6 +3,7 @@
   "id": "thanhluong",
   "version": "0.3.0",
   "name": "Thanhluong Client",
+  "icon": "icon.png",
   "description": "Thanhluong Fabric Client Mod",
   "environment": "client",
   "entrypoints": {
