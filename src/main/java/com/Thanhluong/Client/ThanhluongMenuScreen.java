@@ -25,17 +25,23 @@ public final class ThanhluongMenuScreen extends Screen {
         addToggle("Auto Sand Mine", () -> AutoSandMine.enabled,
                 value -> AutoSandMine.enabled = value, x, y + 108);
 
+        addDrawableChild(ButtonWidget.builder(Text.literal("Block Mine Settings"),
+                button -> {
+                    playButtonSound();
+                    client.setScreen(new AutoBlockMineSettingsScreen());
+                })
+                .dimensions(x, y + 135, width, height).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Auto Trade Settings"),
                 button -> {
                     playButtonSound();
                     client.setScreen(new AutoTradeSettingsScreen());
                 })
-                .dimensions(x, y + 135, width, height).build());
+                .dimensions(x, y + 162, width, height).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Đóng"), button -> {
                     playButtonSound();
                     close();
                 })
-                .dimensions(x, y + 162, width, height).build());
+                .dimensions(x, y + 189, width, height).build());
     }
 
     private void addToggle(String name, java.util.function.BooleanSupplier getter,
