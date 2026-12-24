@@ -18,7 +18,7 @@ public final class AutoSandMine {
     private AutoSandMine() {}
     public static boolean enabled = false;
     public static String blockNames = "sand, red_sand";
-    private static final int BLOCKS_PER_BATCH = 20;
+    private static final int BLOCKS_PER_BATCH = 4;
     private static BlockPos target;
     private static BlockPos breaking;
     private static Vec3d batchCenter;
@@ -29,7 +29,7 @@ public final class AutoSandMine {
     private static int stuckTicks;
 
     public static void setBlockNames(String names) {
-        blockNames = names == null || names.isBlank() ? "sand, red_sand" : names;
+        blockNames = names == null ? "" : names.trim();
         target = null;
         breaking = null;
     }
@@ -78,16 +78,21 @@ public final class AutoSandMine {
         if (target == null) { stop(client); return; }
 
         Vec3d center = Vec3d.ofCenter(target);
-        if (client.player.squaredDistanceTo(center) > 25.0) {
+        if (client.player.squaredDistanceTo(center) > 16.0) {
             faceAndWalk(client, center);
             handleJump(client);
             breakObstruction(client, center);
             return;
         }
 
+        if (breakObstruction(client, center)) return;
         stop(client);
         lookAt(client, center);
-        Direction side = Direction.UP;
+        BlockHitResult targetHit = client.world.raycast(new RaycastContext(
+                client.player.getEyePos(), center, RaycastContext.ShapeType.OUTLINE,
+                RaycastContext.FluidHandling.NONE, client.player));
+        Direction side = targetHit.getType() == HitResult.Type.BLOCK
+                && targetHit.getBlockPos().equals(target) ? targetHit.getSide() : Direction.UP;
         if (!target.equals(breaking)) {
             breaking = target.toImmutable();
             client.interactionManager.attackBlock(target, side);
@@ -125,13 +130,13 @@ public final class AutoSandMine {
         return false;
     }
 
-    private static void breakObstruction(MinecraftClient client, Vec3d destination) {
+    private static boolean breakObstruction(MinecraftClient client, Vec3d destination) {
         BlockHitResult hit = client.world.raycast(new RaycastContext(
                 client.player.getEyePos(), destination, RaycastContext.ShapeType.OUTLINE,
                 RaycastContext.FluidHandling.NONE, client.player));
-        if (hit.getType() != HitResult.Type.BLOCK || hit.getBlockPos().equals(target)) return;
+        if (hit.getType() != HitResult.Type.BLOCK || hit.getBlockPos().equals(target)) return false;
         BlockPos obstruction = hit.getBlockPos();
-        if (client.world.getBlockState(obstruction).isAir()) return;
+        if (client.world.getBlockState(obstruction).isAir()) return false;
         Direction side = hit.getSide();
         lookAt(client, Vec3d.ofCenter(obstruction));
         if (!obstruction.equals(breaking)) {
@@ -139,6 +144,7 @@ public final class AutoSandMine {
             client.interactionManager.attackBlock(obstruction, side);
         }
         client.interactionManager.updateBlockBreakingProgress(obstruction, side);
+        return true;
     }
 
     private static void handleJump(MinecraftClient client) {
