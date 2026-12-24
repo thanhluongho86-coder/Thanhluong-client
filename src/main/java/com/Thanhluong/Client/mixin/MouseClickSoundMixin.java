@@ -21,7 +21,8 @@ public abstract class MouseClickSoundMixin {
                 && input.button() != GLFW.GLFW_MOUSE_BUTTON_RIGHT)) return;
 
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player != null && client.world != null\n                && (client.currentScreen == null || client.currentScreen instanceof HandledScreen)) {
+        if (client.player != null && client.world != null
+                && (client.currentScreen == null || client.currentScreen instanceof HandledScreen)) {
             client.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.45f, 1.8f);
         }
     }
