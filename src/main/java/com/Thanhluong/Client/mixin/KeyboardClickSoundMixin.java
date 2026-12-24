@@ -16,10 +16,12 @@ public abstract class KeyboardClickSoundMixin {
     @Inject(method = "onKey", at = @At("HEAD"))
     private void thanhluong$playSurvivalKeyClick(long window, int action,
                                                   KeyInput input, CallbackInfo ci) {
-        if (action != GLFW.GLFW_PRESS || input.key() == GLFW.GLFW_KEY_J) return;
+        if (action != GLFW.GLFW_PRESS) return;
 
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player != null && client.world != null\n                && (client.currentScreen == null || client.currentScreen instanceof HandledScreen)) {
+        if (input.key() == GLFW.GLFW_KEY_J && client.currentScreen == null) return;
+        if (client.player != null && client.world != null
+                && (client.currentScreen == null || client.currentScreen instanceof HandledScreen)) {
             client.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.45f, 1.8f);
         }
     }
