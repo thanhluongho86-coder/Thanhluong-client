@@ -62,8 +62,16 @@ public final class AutoSandMine {
             ItemEntity drop = nearestDrop(client, collectionCenter);
             if (drop != null && collectTicks <= 240) {
                 quietTicks = 0;
-                if (client.player.squaredDistanceTo(drop) > 2.25) faceAndWalk(client, new Vec3d(drop.getX(), drop.getY(), drop.getZ()));
-                else stop(client);
+                Vec3d dropPos = new Vec3d(drop.getX(), drop.getY(), drop.getZ());
+                // Item drops can land one or two blocks below the player. Keep
+                // walking toward their X/Z position instead of stopping just
+                // because the horizontal distance is small.
+                if (client.player.squaredDistanceTo(drop) > 1.0) {
+                    faceAndWalk(client, dropPos);
+                    handleJump(client);
+                } else {
+                    stop(client);
+                }
             } else {
                 stop(client);
                 if (++quietTicks >= 12 || collectTicks > 240) {
@@ -148,9 +156,9 @@ public final class AutoSandMine {
     }
 
     private static void handleJump(MinecraftClient client) {
-        if (client.player.horizontalCollision) {
+        if (client.player.horizontalCollision && client.player.isOnGround()) {
             client.options.jumpKey.setPressed(true);
-            if (client.player.isOnGround()) client.player.jump();
+            client.player.jump();
         } else {
             client.options.jumpKey.setPressed(false);
         }
@@ -167,7 +175,14 @@ public final class AutoSandMine {
     private static void faceAndWalk(MinecraftClient client, Vec3d destination) {
         Vec3d delta = destination.subtract(new Vec3d(client.player.getX(), client.player.getY(), client.player.getZ()));
         double horizontal = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
-        if (horizontal < 0.05) { stop(client); return; }
+        if (horizontal < 0.05) {
+            // When the item is directly below (for example in a shallow pit),
+            // step toward the nearest edge rather than freezing above it.
+            float yaw = client.player.getYaw();
+            double angle = Math.toRadians(yaw);
+            delta = new Vec3d(-Math.sin(angle), delta.y, Math.cos(angle));
+            horizontal = 1.0;
+        }
         client.player.setYaw((float) Math.toDegrees(Math.atan2(-delta.x, delta.z)));
         client.player.setPitch(0.0f);
         client.options.forwardKey.setPressed(true);
