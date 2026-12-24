@@ -18,30 +18,23 @@ public final class ThanhluongMenuScreen extends Screen {
                 value -> ThanhluongFeatures.autoTotem = value, x, y);
         addToggle("Auto Drop Same Item", () -> ThanhluongFeatures.autoDropSameItem,
                 value -> ThanhluongFeatures.autoDropSameItem = value, x, y + 27);
-        addToggle("Auto Tree Chop", () -> AutoTreeChop.enabled,
-                value -> AutoTreeChop.enabled = value, x, y + 54);
         addToggle("Freecam", () -> Freecam.enabled,
-                value -> Freecam.toggle(client), x, y + 81);
-        addToggle("Auto Sand Mine", () -> AutoSandMine.enabled,
-                value -> AutoSandMine.enabled = value, x, y + 108);
+                value -> Freecam.toggle(client), x, y + 54);
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Block Mine Settings"),
+        addDrawableChild(ButtonWidget.builder(Text.literal("Auto Block Mine Settings / ON"),
                 button -> {
                     playButtonSound();
                     client.setScreen(new AutoBlockMineSettingsScreen());
-                })
-                .dimensions(x, y + 135, width, height).build());
+                }).dimensions(x, y + 81, width, height).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Auto Trade Settings"),
                 button -> {
                     playButtonSound();
                     client.setScreen(new AutoTradeSettingsScreen());
-                })
-                .dimensions(x, y + 162, width, height).build());
+                }).dimensions(x, y + 108, width, height).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Đóng"), button -> {
                     playButtonSound();
                     close();
-                })
-                .dimensions(x, y + 189, width, height).build());
+                }).dimensions(x, y + 135, width, height).build());
     }
 
     private void addToggle(String name, java.util.function.BooleanSupplier getter,
