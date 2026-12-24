@@ -381,8 +381,10 @@ public final class AutoTreeChop {
     private static void holdLeftClickOn(MinecraftClient client, BlockPos pos) {
         if (client.player == null || client.world == null) return;
         lookAt(client, Vec3d.ofCenter(pos));
-        // Use vanilla's real attack input, like holding the physical left mouse button.
-        client.options.attackKey.setPressed(true);
+        // Drive the block-breaking interaction directly; synthetic key presses
+        // are not reliably treated as a held mouse button by mobile launchers.
+        Direction side = facingFromPlayer(client, pos);
+        client.interactionManager.updateBlockBreakingProgress(pos, side);
     }
 
     private static void stopHorizontal(MinecraftClient client) {
