@@ -4,7 +4,6 @@ import com.thanhluong.client.mixin.CameraMixin;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
 import net.minecraft.util.math.Vec3d;
-import org.lwjgl.glfw.GLFW;
 
 public final class Freecam {
     private Freecam() {}
@@ -38,19 +37,18 @@ public final class Freecam {
     public static void tick(MinecraftClient client) {
         if (!enabled || client.player == null || position == null) return;
 
-        // Keep the real player at the activation point while the camera moves.
+        // Keep the real player still, but follow the game's configured camera look.
         client.player.setNoGravity(true);
         client.player.setVelocity(Vec3d.ZERO);
+        yaw = client.player.getYaw();
+        pitch = client.player.getPitch();
 
-        long window = client.getWindow().getHandle();
-        double forward = key(window, GLFW.GLFW_KEY_KP_MULTIPLY) - key(window, GLFW.GLFW_KEY_S);
-        double side = key(window, GLFW.GLFW_KEY_D) - key(window, GLFW.GLFW_KEY_A);
-        double vertical = key(window, GLFW.GLFW_KEY_SPACE) - key(window, GLFW.GLFW_KEY_LEFT_SHIFT);
-        double turn = key(window, GLFW.GLFW_KEY_RIGHT) - key(window, GLFW.GLFW_KEY_LEFT);
-        double tilt = key(window, GLFW.GLFW_KEY_DOWN) - key(window, GLFW.GLFW_KEY_UP);
+        // Read Minecraft KeyBindings instead of raw GLFW state. This respects
+        // remapped keys and virtual/touch controls used by mobile launchers.
+        double forward = pressed(client.options.forwardKey) - pressed(client.options.backKey);
+        double side = pressed(client.options.rightKey) - pressed(client.options.leftKey);
+        double vertical = pressed(client.options.jumpKey) - pressed(client.options.sneakKey);
 
-        yaw += (float) (turn * 2.5);
-        pitch = (float) Math.max(-89.0, Math.min(89.0, pitch + tilt * 2.0));
         double radians = Math.toRadians(yaw);
         Vec3d forwardVector = new Vec3d(-Math.sin(radians), 0, Math.cos(radians));
         Vec3d strafeVector = new Vec3d(Math.cos(radians), 0, Math.sin(radians));
@@ -59,8 +57,8 @@ public final class Freecam {
                 .add(0, vertical * speed, 0);
     }
 
-    private static double key(long window, int key) {
-        return GLFW.glfwGetKey(window, key) == GLFW.GLFW_PRESS ? 1.0 : 0.0;
+    private static double pressed(net.minecraft.client.option.KeyBinding key) {
+        return key.isPressed() ? 1.0 : 0.0;
     }
 
     public static void apply(Camera camera) {
