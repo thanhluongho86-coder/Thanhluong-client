@@ -22,13 +22,15 @@ public final class ThanhluongMenuScreen extends Screen {
                 value -> AutoTreeChop.enabled = value, x, y + 54);
         addToggle("Freecam", () -> Freecam.enabled,
                 value -> Freecam.toggle(client), x, y + 81);
+        addToggle("Auto Sand Mine", () -> AutoSandMine.enabled,
+                value -> AutoSandMine.enabled = value, x, y + 108);
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Auto Trade Settings"),
                 button -> {
                     playButtonSound();
                     client.setScreen(new AutoTradeSettingsScreen());
                 })
-                .dimensions(x, y + 108, width, height).build());
+                .dimensions(x, y + 162, width, height).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Đóng"), button -> {
                     playButtonSound();
                     close();
