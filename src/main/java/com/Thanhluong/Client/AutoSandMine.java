@@ -20,10 +20,10 @@ public final class AutoSandMine {
     private static Vec3d collectionCenter;
     private static int mined;
     private static int collectTicks;
-    private static int quietTicks;
+    private static int quietTicks;\n    public static String blockNames = "sand, red_sand";\n    private static BlockPos breaking;
 
     public static void tick(MinecraftClient client) {
-        if (!enabled) { stop(client); reset(); return; }
+        if (!enabled) { reset(); return; }
         if (client.player == null || client.world == null || client.interactionManager == null
                 || client.currentScreen != null || Freecam.enabled) { stop(client); return; }
 
@@ -58,7 +58,7 @@ public final class AutoSandMine {
             return;
         }
 
-        if (target == null) target = findNearestSand(client);
+        if (target == null) target = findNearestTarget(client);
         if (target == null) { stop(client); return; }
         Vec3d center = Vec3d.ofCenter(target);
         if (client.player.squaredDistanceTo(center) > 25.0) { faceAndWalk(client, center); return; }
@@ -70,12 +70,12 @@ public final class AutoSandMine {
         client.interactionManager.updateBlockBreakingProgress(target, side);
     }
 
-    private static BlockPos findNearestSand(MinecraftClient client) {
+    private static BlockPos findNearestTarget(MinecraftClient client) {
         BlockPos origin = client.player.getBlockPos();
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
         for (BlockPos pos : BlockPos.iterate(origin.add(-5, -3, -5), origin.add(5, 3, 5))) {
-            if (!isSand(client, pos)) continue;
+            if (!matchesTarget(client, pos)) continue;
             double distance = client.player.squaredDistanceTo(Vec3d.ofCenter(pos));
             if (distance < bestDistance) { bestDistance = distance; best = pos.toImmutable(); }
         }
@@ -120,7 +120,7 @@ public final class AutoSandMine {
     }
 
     private static void reset() {
-        target = null; batchCenter = null; collectionCenter = null;
+        target = null; breaking = null; batchCenter = null; collectionCenter = null;
         mined = 0; collectTicks = 0; quietTicks = 0;
     }
 }
