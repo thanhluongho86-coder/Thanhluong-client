@@ -5,6 +5,7 @@ import net.minecraft.entity.ItemEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.math.Direction;
 import net.minecraft.block.Blocks;
 
 import java.util.Comparator;
@@ -63,7 +64,10 @@ public final class AutoSandMine {
         if (client.player.squaredDistanceTo(center) > 25.0) { faceAndWalk(client, center); return; }
         stop(client);
         lookAt(client, center);
-        client.options.attackKey.setPressed(true);
+        // Use the normal block-breaking interaction rather than a synthetic
+        // attack-key press, which can be ignored by touch-control launchers.
+        Direction side = Direction.UP;
+        client.interactionManager.updateBlockBreakingProgress(target, side);
     }
 
     private static BlockPos findNearestSand(MinecraftClient client) {
