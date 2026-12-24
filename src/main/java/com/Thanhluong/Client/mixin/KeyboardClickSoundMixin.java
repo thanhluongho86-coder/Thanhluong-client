@@ -2,6 +2,7 @@ package com.thanhluong.client.mixin;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.Keyboard;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.sound.SoundEvents;
 import org.lwjgl.glfw.GLFW;
@@ -15,10 +16,10 @@ public abstract class KeyboardClickSoundMixin {
     @Inject(method = "onKey", at = @At("HEAD"))
     private void thanhluong$playSurvivalKeyClick(long window, int action,
                                                   KeyInput input, CallbackInfo ci) {
-        if (action != GLFW.GLFW_PRESS || !isRequestedKey(input.key())) return;
+        if (action != GLFW.GLFW_PRESS || input.key() == GLFW.GLFW_KEY_J) return;
 
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player != null && client.world != null && client.currentScreen == null) {
+        if (client.player != null && client.world != null\n                && (client.currentScreen == null || client.currentScreen instanceof HandledScreen)) {
             client.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.45f, 1.8f);
         }
     }
