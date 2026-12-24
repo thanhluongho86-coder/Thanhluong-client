@@ -43,11 +43,14 @@ public final class Freecam {
         yaw = client.player.getYaw();
         pitch = client.player.getPitch();
 
-        // Read Minecraft KeyBindings instead of raw GLFW state. This respects
-        // remapped keys and virtual/touch controls used by mobile launchers.
-        double forward = pressed(client.options.forwardKey) - pressed(client.options.backKey);
-        double side = pressed(client.options.rightKey) - pressed(client.options.leftKey);
-        double vertical = pressed(client.options.jumpKey) - pressed(client.options.sneakKey);
+        // Read the movement vector after Minecraft has processed all inputs.
+        // This uses the configured forward key (including custom bindings such
+        // as '*') and touch/virtual movement input supplied by mobile launchers.
+        net.minecraft.util.math.Vec2f movement = client.player.input.getMovementInput();
+        net.minecraft.util.PlayerInput buttons = client.player.input.playerInput;
+        double forward = movement.y;
+        double side = movement.x;
+        double vertical = (buttons.jump() ? 1.0 : 0.0) - (buttons.sneak() ? 1.0 : 0.0);
 
         double radians = Math.toRadians(yaw);
         Vec3d forwardVector = new Vec3d(-Math.sin(radians), 0, Math.cos(radians));
@@ -57,9 +60,6 @@ public final class Freecam {
                 .add(0, vertical * speed, 0);
     }
 
-    private static double pressed(net.minecraft.client.option.KeyBinding key) {
-        return key.isPressed() ? 1.0 : 0.0;
-    }
 
     public static void apply(Camera camera) {
         if (!enabled || position == null) return;
