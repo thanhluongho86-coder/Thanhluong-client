@@ -29,7 +29,7 @@ public final class AutoSandMine {
         if (target != null && !isSand(client, target)) {
             mined++;
             target = null;
-            if (batchCenter == null) batchCenter = client.player.getPos();
+            if (batchCenter == null) batchCenter = new Vec3d(client.player.getX(), client.player.getY(), client.player.getZ());
             if (mined >= BLOCKS_PER_BATCH) {
                 collectionCenter = batchCenter;
                 batchCenter = null;
@@ -45,7 +45,7 @@ public final class AutoSandMine {
             ItemEntity drop = nearestDrop(client, collectionCenter);
             if (drop != null && collectTicks <= 240) {
                 quietTicks = 0;
-                if (client.player.squaredDistanceTo(drop) > 2.25) faceAndWalk(client, drop.getPos());
+                if (client.player.squaredDistanceTo(drop) > 2.25) faceAndWalk(client, new Vec3d(drop.getX(), drop.getY(), drop.getZ()));
                 else stop(client);
             } else {
                 stop(client);
