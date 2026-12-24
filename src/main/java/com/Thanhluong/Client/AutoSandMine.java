@@ -92,7 +92,7 @@ public final class AutoSandMine {
     }
 
     private static void faceAndWalk(MinecraftClient client, Vec3d destination) {
-        Vec3d delta = destination.subtract(client.player.getPos());
+        Vec3d delta = destination.subtract(new Vec3d(client.player.getX(), client.player.getY(), client.player.getZ()));
         double horizontal = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
         if (horizontal < 0.05) { stop(client); return; }
         client.player.setYaw((float) Math.toDegrees(Math.atan2(-delta.x, delta.z)));
