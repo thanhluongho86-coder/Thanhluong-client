@@ -30,12 +30,12 @@ public final class ThanhluongMenuScreen extends Screen {
                     playButtonSound();
                     client.setScreen(new AutoTradeSettingsScreen());
                 })
-                .dimensions(x, y + 162, width, height).build());
+                .dimensions(x, y + 135, width, height).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Đóng"), button -> {
                     playButtonSound();
                     close();
                 })
-                .dimensions(x, y + 135, width, height).build());
+                .dimensions(x, y + 162, width, height).build());
     }
 
     private void addToggle(String name, java.util.function.BooleanSupplier getter,
