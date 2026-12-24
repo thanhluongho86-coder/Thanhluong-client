@@ -20,6 +20,12 @@ public final class ThanhluongClient implements ClientModInitializer {
                 "key.thanhluong_client.freecam", InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_F6, KeyBinding.Category.MISC));
 
+        ClientTickEvents.START_CLIENT_TICK.register(client -> {
+            if (client.player != null && ThanhluongFeatures.autoTotem) {
+                ThanhluongFeatures.tryEquipTotem(client);
+            }
+        });
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openMenuKey.wasPressed()) {
                 if (client.player != null && client.currentScreen == null) {
@@ -29,10 +35,7 @@ public final class ThanhluongClient implements ClientModInitializer {
             while (freecamKey.wasPressed()) {
                 Freecam.toggle(client);
             }
-
-            if (client.player != null && ThanhluongFeatures.autoTotem) {
-                ThanhluongFeatures.tryEquipTotem(client);
-            }
+ 
             AutoTrade.tick(client);
             AutoTreeChop.tick(client);
             AutoSandMine.tick(client);
