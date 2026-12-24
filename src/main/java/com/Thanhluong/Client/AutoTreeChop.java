@@ -55,13 +55,14 @@ public final class AutoTreeChop {
             return;
         }
 
-        // Collect drops only after three complete trees have been processed.
+        // Collect drops after every three mined log blocks.
         if (choppedInBatch >= TREES_PER_BATCH) {
             if (!batchCenters.isEmpty()) {
                 double sx = 0, sy = 0, sz = 0;
                 for (Vec3d c : batchCenters) { sx += c.x; sy += c.y; sz += c.z; }
                 collectingCenter = new Vec3d(sx / batchCenters.size(), sy / batchCenters.size(), sz / batchCenters.size());
             }
+            for (Vec3d center : batchCenters) rememberCompletedTree(center);
             choppedInBatch = 0;
             batchCenters.clear();
             activeTreeLogs.clear();
@@ -111,14 +112,23 @@ public final class AutoTreeChop {
             targetLog = null;
             breakingLog = null;
             stuckTicks = 0;
+            choppedInBatch++;
+            if (batchCenter != null) {
+                boolean knownCenter = false;
+                for (Vec3d saved : batchCenters) {
+                    if (saved.squaredDistanceTo(batchCenter) < 1.0) {
+                        knownCenter = true;
+                        break;
+                    }
+                }
+                if (!knownCenter) batchCenters.add(batchCenter);
+            }
             if (activeTreeLogs.isEmpty()) {
                 if (batchCenter != null) {
-                    rememberCompletedTree(batchCenter);
-                    batchCenters.add(batchCenter);
                     lastTreeCenter = batchCenter;
+                    rememberCompletedTree(batchCenter);
                 }
                 batchCenter = null;
-                choppedInBatch++;
             }
         }
 
