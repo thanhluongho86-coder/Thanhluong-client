@@ -15,7 +15,7 @@ public final class ThanhluongFeatures {
             return;
         }
 
-        if (!client.player.getOffHandStack().isEmpty()) {
+        if (client.player.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING)) {
             return;
         }
 
