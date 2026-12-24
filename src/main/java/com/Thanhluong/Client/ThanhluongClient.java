@@ -35,6 +35,7 @@ public final class ThanhluongClient implements ClientModInitializer {
             }
             AutoTrade.tick(client);
             AutoTreeChop.tick(client);
+            AutoSandMine.tick(client);
             Freecam.tick(client);
         });
     }
