@@ -21,6 +21,12 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.Heightmap;
 import java.util.Random;
 import java.util.Set;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
@@ -31,6 +37,12 @@ public final class SoloEconomy implements ModInitializer {
     public static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(MOD_ID);
     private static EconomyData economy;
     private static int hudSyncTicks;
+    private static final Map<UUID, PendingTeleport> pendingTeleports = new HashMap<>();
+    private static final class PendingTeleport {
+        final String type;
+        int ticks = 100;
+        PendingTeleport(String type) { this.type = type; }
+    }
 
     private static MinecraftServer serverOf(ServerPlayerEntity player) {
         return ((ServerWorld) player.getEntityWorld()).getServer();
@@ -193,6 +205,7 @@ public final class SoloEconomy implements ModInitializer {
             }
         });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
+            tickPendingTeleports(server);
             if (economy == null || !server.isSingleplayer()) return;
             hudSyncTicks++;
             for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
@@ -213,8 +226,79 @@ public final class SoloEconomy implements ModInitializer {
             }));
             dispatcher.register(literal("sell").executes(ctx -> openMenu(ctx.getSource().getEntity(), "sell")));
             dispatcher.register(literal("shop").executes(ctx -> openMenu(ctx.getSource().getEntity(), "shop")));
-            dispatcher.register(literal("rtp").executes(ctx -> randomTeleport(ctx.getSource().getEntity())));
+            dispatcher.register(literal("rtp").executes(ctx -> scheduleTeleport(ctx.getSource().getEntity(), "rtp")));
+            dispatcher.register(literal("sethome").executes(ctx -> setHome(ctx.getSource().getEntity())));
+            dispatcher.register(literal("home").executes(ctx -> scheduleTeleport(ctx.getSource().getEntity(), "home")));
+            dispatcher.register(literal("delhome").executes(ctx -> deleteHome(ctx.getSource().getEntity())));
         });
+    }
+
+    private static int scheduleTeleport(net.minecraft.entity.Entity entity, String type) {
+        if (!(entity instanceof ServerPlayerEntity player) || !enabled(player) || economy == null) return 0;
+        if (type.equals("home") && economy.home(player.getUuid()) == null) {
+            player.sendMessage(Text.literal("Bạn chưa đặt nhà. Dùng /sethome trước nhé.").formatted(Formatting.RED), false);
+            return 0;
+        }
+        pendingTeleports.put(player.getUuid(), new PendingTeleport(type));
+        player.sendMessage(Text.literal("Đang chuẩn bị dịch chuyển... Bạn sẽ được dịch chuyển sau 5 giây.").formatted(Formatting.YELLOW), false);
+        return 1;
+    }
+
+    private static int setHome(net.minecraft.entity.Entity entity) {
+        if (!(entity instanceof ServerPlayerEntity player) || !enabled(player) || economy == null) return 0;
+        ServerWorld world = (ServerWorld) player.getEntityWorld();
+        economy.setHome(player.getUuid(), new EconomyData.HomeData(world.getRegistryKey().getValue().toString(),
+                player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch()));
+        economy.save(serverOf(player));
+        player.sendMessage(Text.literal("Đã lưu vị trí nhà! Dùng /home để quay về, /delhome để xóa.").formatted(Formatting.GREEN), false);
+        return 1;
+    }
+
+    private static int deleteHome(net.minecraft.entity.Entity entity) {
+        if (!(entity instanceof ServerPlayerEntity player) || !enabled(player) || economy == null) return 0;
+        pendingTeleports.remove(player.getUuid());
+        if (!economy.removeHome(player.getUuid())) {
+            player.sendMessage(Text.literal("Bạn chưa có nhà để xóa.").formatted(Formatting.RED), false);
+            return 0;
+        }
+        economy.save(serverOf(player));
+        player.sendMessage(Text.literal("Đã xóa vị trí nhà.").formatted(Formatting.GREEN), false);
+        return 1;
+    }
+
+    private static void tickPendingTeleports(MinecraftServer server) {
+        if (!server.isSingleplayer()) { pendingTeleports.clear(); return; }
+        Iterator<Map.Entry<UUID, PendingTeleport>> iterator = pendingTeleports.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, PendingTeleport> entry = iterator.next();
+            ServerPlayerEntity player = server.getPlayerManager().getPlayer(entry.getKey());
+            if (player == null) { iterator.remove(); continue; }
+            PendingTeleport pending = entry.getValue();
+            pending.ticks--;
+            if (pending.ticks > 0) continue;
+            iterator.remove();
+            if (pending.type.equals("rtp")) {
+                randomTeleport(player);
+                continue;
+            }
+            EconomyData.HomeData home = economy == null ? null : economy.home(player.getUuid());
+            if (home == null) {
+                player.sendMessage(Text.literal("Không tìm thấy vị trí nhà đã lưu.").formatted(Formatting.RED), false);
+                continue;
+            }
+            Identifier dimensionId = Identifier.tryParse(home.dimension);
+            if (dimensionId == null) {
+                player.sendMessage(Text.literal("Dữ liệu nhà không hợp lệ.").formatted(Formatting.RED), false);
+                continue;
+            }
+            ServerWorld targetWorld = server.getWorld(RegistryKey.of(RegistryKeys.WORLD, dimensionId));
+            if (targetWorld == null) {
+                player.sendMessage(Text.literal("Không thể tìm thấy thế giới chứa nhà đã lưu.").formatted(Formatting.RED), false);
+                continue;
+            }
+            player.teleport(targetWorld, home.x, home.y, home.z, Set.of(), home.yaw, home.pitch, true);
+            player.sendMessage(Text.literal("Đã dịch chuyển về nhà!").formatted(Formatting.GREEN), false);
+        }
     }
 
     private static int randomTeleport(net.minecraft.entity.Entity entity) {
