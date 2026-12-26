@@ -125,8 +125,7 @@ public final class SoloEconomy implements ModInitializer {
 
             if (payload.sell()) {
                 int available = 0;
-                for (var slot : player.currentScreenHandler.slots) {
-                    ItemStack stack = slot.getStack();
+                for (ItemStack stack : player.getInventory().getMainStacks()) {
                     if (!stack.isEmpty() && stack.isOf(item)) available += stack.getCount();
                 }
                 if (available < count) {
@@ -135,15 +134,14 @@ public final class SoloEconomy implements ModInitializer {
                 }
                 int remaining = count;
                 long total = 0L;
-                for (var slot : player.currentScreenHandler.slots) {
-                    if (remaining <= 0) break;
-                    ItemStack stack = slot.getStack();
+                for (int slot = 0; slot < player.getInventory().getMainStacks().size() && remaining > 0; slot++) {
+                    ItemStack stack = player.getInventory().getMainStacks().get(slot);
                     if (!stack.isEmpty() && stack.isOf(item)) {
                         int take = Math.min(remaining, stack.getCount());
                         ItemStack portion = stack.copy();
                         portion.setCount(take);
                         total += PriceCatalog.sellValue(portion);
-                        slot.takeStack(take);
+                        stack.decrement(take);
                         remaining -= take;
                     }
                 }
