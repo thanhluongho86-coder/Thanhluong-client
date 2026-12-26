@@ -13,10 +13,10 @@ import java.util.Set;
 /** Conservative starter prices. Buy prices are always above sell prices. */
 public final class PriceCatalog {
     private PriceCatalog() {}
-    private static final Set<String> COMMON = Set.of("stone","cobblestone","dirt","sand","gravel","netherrack","deepslate");
-    private static final Set<String> UNCOMMON = Set.of("coal","copper_ingot","raw_copper","iron_ingot","raw_iron","lapis_lazuli","redstone");
-    private static final Set<String> RARE = Set.of("gold_ingot","raw_gold","diamond","emerald","amethyst_shard");
-    private static final Set<String> EPIC = Set.of("ancient_debris","netherite_scrap","netherite_ingot","nether_star");
+    private static final Set<String> COMMON = Set.of("stone","cobblestone","dirt","sand","gravel","netherrack","deepslate","granite","diorite","andesite","tuff","calcite");
+    private static final Set<String> UNCOMMON = Set.of("coal","coal_ore","deepslate_coal_ore","copper_ore","deepslate_copper_ore","copper_ingot","raw_copper","iron_ore","deepslate_iron_ore","iron_ingot","raw_iron","lapis_ore","deepslate_lapis_ore","lapis_lazuli","redstone_ore","deepslate_redstone_ore","redstone","nether_quartz_ore","nether_gold_ore");
+    private static final Set<String> RARE = Set.of("gold_ingot","raw_gold","gold_ore","deepslate_gold_ore","diamond","diamond_ore","deepslate_diamond_ore","emerald","emerald_ore","deepslate_emerald_ore","amethyst_shard","amethyst_block");
+    private static final Set<String> EPIC = Set.of("ancient_debris","netherite_scrap","netherite_ingot","netherite_block","nether_star");
 
     public static int sellPrice(Item item) {
         String id = Registries.ITEM.getId(item).getPath();
