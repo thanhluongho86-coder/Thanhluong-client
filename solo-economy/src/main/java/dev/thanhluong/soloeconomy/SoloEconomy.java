@@ -13,6 +13,7 @@ import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
@@ -36,6 +37,28 @@ public final class SoloEconomy implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(MenuPayload.ID, MenuPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(HudPayload.ID, HudPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(TradePayload.ID, TradePayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(BlockPurchasePayload.ID, BlockPurchasePayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(BlockPurchasePayload.ID, (payload, context) -> {
+            ServerPlayerEntity player = context.player();
+            MinecraftServer server = serverOf(player);
+            if (!server.isSingleplayer() || economy == null) return;
+            BlockPos pos = new BlockPos(payload.x(), payload.y(), payload.z());
+            ServerWorld world = (ServerWorld) player.getEntityWorld();
+            if (!world.isInBuildLimit(pos) || player.squaredDistanceTo(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > 36.0) return;
+            int price = PriceCatalog.blockSellPrice(world.getBlockState(pos).getBlock());
+            if (price <= 0) return;
+            if (!economy.charge(player.getUuid(), price)) {
+                player.sendMessage(Text.literal("Không đủ Coin để đào khối này.").formatted(Formatting.RED), false);
+                return;
+            }
+            if (!player.interactionManager.tryBreakBlock(pos)) {
+                economy.credit(player.getUuid(), price);
+                player.sendMessage(Text.literal("Không thể đào khối; Coin đã được hoàn lại.").formatted(Formatting.YELLOW), false);
+                return;
+            }
+            economy.save(server);
+            player.sendMessage(Text.literal("Đã thanh toán " + price + " Coin.").formatted(Formatting.GOLD), true);
+        });
         ServerPlayNetworking.registerGlobalReceiver(TradePayload.ID, (payload, context) -> {
             ServerPlayerEntity player = context.player();
             MinecraftServer server = serverOf(player);
@@ -115,19 +138,6 @@ public final class SoloEconomy implements ModInitializer {
                             server.getPlayerManager().getPlayerList().size()));
                 }
             }
-        });
-        PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) -> {
-            if (!(player instanceof ServerPlayerEntity serverPlayer) || economy == null || !enabled(serverPlayer)) return true;
-            int fee = PriceCatalog.blockSellPrice(state.getBlock());
-            if (fee <= 0) return true;
-            if (!economy.charge(player.getUuid(), fee)) {
-                player.sendMessage(Text.literal("Không đủ Coin để đào khối này. Cần " + fee + " Coin.")
-                        .formatted(Formatting.RED), false);
-                return false;
-            }
-            economy.save(serverOf(serverPlayer));
-            player.sendMessage(Text.literal("Đã trả " + fee + " Coin để đào khối.").formatted(Formatting.GOLD), true);
-            return true;
         });
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(literal("money").executes(ctx -> {
