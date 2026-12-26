@@ -8,30 +8,53 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.ContainerComponent;
 import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
 
 import java.util.Set;
 
-/** Conservative starter prices. Buy prices are always above sell prices. */
+/** Rarity-based economy values. Buy prices are higher than sell prices. */
 public final class PriceCatalog {
     private PriceCatalog() {}
-    private static final Set<String> COMMON = Set.of("stone","cobblestone","dirt","sand","gravel","netherrack","deepslate","granite","diorite","andesite","tuff","calcite");
-    private static final Set<String> UNCOMMON = Set.of("coal","coal_ore","deepslate_coal_ore","copper_ore","deepslate_copper_ore","copper_ingot","raw_copper","iron_ore","deepslate_iron_ore","iron_ingot","raw_iron","lapis_ore","deepslate_lapis_ore","lapis_lazuli","redstone_ore","deepslate_redstone_ore","redstone","nether_quartz_ore","nether_gold_ore");
-    private static final Set<String> RARE = Set.of("gold_ingot","raw_gold","gold_ore","deepslate_gold_ore","diamond","diamond_ore","deepslate_diamond_ore","emerald","emerald_ore","deepslate_emerald_ore","amethyst_shard","amethyst_block");
-    private static final Set<String> EPIC = Set.of("ancient_debris","netherite_scrap","netherite_ingot","netherite_block","nether_star");
+    private static final Set<String> COMMON = Set.of(
+            "stone","cobblestone","dirt","sand","gravel","netherrack","deepslate","granite","diorite","andesite","tuff","calcite",
+            "oak_log","spruce_log","birch_log","jungle_log","acacia_log","dark_oak_log","mangrove_log","cherry_log",
+            "oak_planks","spruce_planks","birch_planks","glass","oak_sapling","wheat_seeds","torch"
+    );
+    private static final Set<String> UNCOMMON = Set.of(
+            "coal","coal_ore","deepslate_coal_ore","copper_ore","deepslate_copper_ore","copper_ingot","raw_copper",
+            "iron_ore","deepslate_iron_ore","iron_ingot","raw_iron","lapis_ore","deepslate_lapis_ore","lapis_lazuli",
+            "redstone_ore","deepslate_redstone_ore","redstone","nether_quartz_ore","nether_gold_ore","quartz",
+            "glowstone_dust","amethyst_shard","honeycomb","slime_ball"
+    );
+    private static final Set<String> RARE = Set.of(
+            "gold_ingot","raw_gold","gold_ore","deepslate_gold_ore","gold_block",
+            "diamond","diamond_ore","deepslate_diamond_ore","diamond_block",
+            "emerald","emerald_ore","deepslate_emerald_ore","emerald_block",
+            "enchanted_golden_apple","totem_of_undying","heart_of_the_sea","nautilus_shell",
+            "shulker_shell","trident","sponge","saddle"
+    );
+    private static final Set<String> EPIC = Set.of(
+            "ancient_debris","netherite_scrap","netherite_ingot","netherite_block","nether_star",
+            "elytra","dragon_head","dragon_egg","beacon","conduit","heavy_core","mace"
+    );
+    private static final Set<String> LEGENDARY = Set.of("elytra","dragon_egg","nether_star");
 
     public static int sellPrice(Item item) {
         if (item == null || item == Items.AIR) return 0;
         String id = Registries.ITEM.getId(item).getPath();
+        if (LEGENDARY.contains(id)) {
+            if (id.equals("elytra")) return 750;
+            if (id.equals("dragon_egg")) return 2500;
+            return 1200;
+        }
+        if (EPIC.contains(id)) return 150;
+        if (RARE.contains(id)) return 25;
+        if (UNCOMMON.contains(id)) return 5;
         if (COMMON.contains(id)) return 1;
-        if (UNCOMMON.contains(id)) return 4;
-        if (RARE.contains(id)) return 18;
-        if (EPIC.contains(id)) return 75;
         if (id.equals("chest") || id.equals("trapped_chest")) return 3;
-        if (id.equals("shulker_box") || id.endsWith("_shulker_box")) return 8;
-        // Every registered item (including modded items and tools) can be sold.
+        if (id.equals("shulker_box") || id.endsWith("_shulker_box")) return 15;
+        // Registered modded items remain sellable; uncommon blocks/tools get a modest floor.
         if (item instanceof BlockItem) return 2;
-        return 1;
+        return 2;
     }
 
     public static long sellValue(ItemStack stack) { return sellValue(stack, 0); }
@@ -49,19 +72,18 @@ public final class PriceCatalog {
 
     public static int buyPrice(Item item) {
         int sell = sellPrice(item);
-        return sell == 0 ? 0 : Math.max(sell + 1, (int)Math.ceil(sell * 1.65));
+        return sell == 0 ? 0 : Math.max(sell + 1, (int)Math.ceil(sell * 1.8));
     }
 
-    public static int blockSellPrice(Block block) {
-        return sellPrice(block.asItem());
-    }
+    public static int blockSellPrice(Block block) { return sellPrice(block.asItem()); }
 
     public static String rarity(Item item) {
+        String id = Registries.ITEM.getId(item).getPath();
+        if (LEGENDARY.contains(id)) return "Huyền thoại";
         int price = sellPrice(item);
-        if (price == 0) return "Không định giá";
-        if (price == 1) return "Phổ thông";
-        if (price <= 4) return "Không phổ biến";
-        if (price <= 18) return "Hiếm";
-        return "Cực hiếm";
+        if (price >= 150) return "Cực hiếm";
+        if (price >= 25) return "Hiếm";
+        if (price >= 5) return "Không phổ biến";
+        return "Phổ thông";
     }
 }
