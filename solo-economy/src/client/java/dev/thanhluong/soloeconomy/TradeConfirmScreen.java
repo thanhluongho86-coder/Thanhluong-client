@@ -39,7 +39,7 @@ public final class TradeConfirmScreen extends Screen {
         context.drawCenteredTextWithShadow(textRenderer,
                 Text.literal((sell ? "Bán " : "Mua ") + count + " vật phẩm?"), width / 2, y + 42, 0xFFFFFFFF);
         context.drawCenteredTextWithShadow(textRenderer,
-                Text.literal((sell ? "Bạn sẽ nhận: +" : "Bạn sẽ trả: -") + total + " Coin"),
+                Text.literal((sell ? "Bạn sẽ nhận: +" : "Bạn sẽ trả: -") + String.format("%,d", total).replace(',', '.') + " VND"),
                 width / 2, y + 59, sell ? 0xFF62D69B : 0xFFFFC857);
         super.render(context, mouseX, mouseY, delta);
     }
