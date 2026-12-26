@@ -36,7 +36,7 @@ public final class SoloEconomy implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (economy == null) return;
             for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-                if (player.getWorld().isDebugWorld()) continue;
+                if (player.getEntityWorld().isDebugWorld()) continue;
                 economy.addPlayTick(player.getUuid());
             }
         });
