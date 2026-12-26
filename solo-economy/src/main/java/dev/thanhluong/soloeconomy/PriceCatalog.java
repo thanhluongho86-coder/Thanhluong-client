@@ -21,6 +21,7 @@ public final class PriceCatalog {
     private static final Set<String> EPIC = Set.of("ancient_debris","netherite_scrap","netherite_ingot","netherite_block","nether_star");
 
     public static int sellPrice(Item item) {
+        if (item == null || item == Items.AIR) return 0;
         String id = Registries.ITEM.getId(item).getPath();
         if (COMMON.contains(id)) return 1;
         if (UNCOMMON.contains(id)) return 4;
@@ -28,7 +29,8 @@ public final class PriceCatalog {
         if (EPIC.contains(id)) return 75;
         if (id.equals("chest") || id.equals("trapped_chest")) return 3;
         if (id.equals("shulker_box") || id.endsWith("_shulker_box")) return 8;
-        if (item == Items.AIR || item instanceof BlockItem) return 2;
+        // Every registered item (including modded items and tools) can be sold.
+        if (item instanceof BlockItem) return 2;
         return 1;
     }
 
