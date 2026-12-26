@@ -1,4 +1,4 @@
-package dev.thanhluong.solo_economy;
+package dev.thanhluong.soloeconomy;
 
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.PacketCodec;
