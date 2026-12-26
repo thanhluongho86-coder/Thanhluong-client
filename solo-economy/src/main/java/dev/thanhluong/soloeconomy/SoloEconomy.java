@@ -2,6 +2,7 @@ package dev.thanhluong.soloeconomy;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -37,6 +38,18 @@ public final class SoloEconomy implements ModInitializer {
     }
 
     @Override public void onInitialize() {
+        ServerLivingEntityEvents.ALLOW_DEATH.register((entity, damageSource, damageAmount) -> {
+            if (!(entity instanceof ServerPlayerEntity player) || !enabled(player) || economy == null) return true;
+            final long reviveCost = 100L;
+            if (economy.charge(player.getUuid(), reviveCost)) {
+                economy.save(serverOf(player));
+                player.sendMessage(Text.literal("Đã trả 100 Coin để hồi sinh.").formatted(Formatting.GOLD), false);
+                return true;
+            }
+            player.setHealth(1.0F);
+            player.sendMessage(Text.literal("Không đủ 100 Coin để hồi sinh. Cái chết đã bị hủy; hãy kiếm thêm Coin.").formatted(Formatting.RED), false);
+            return false;
+        });
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
             if (world.isClient || !(player instanceof ServerPlayerEntity serverPlayer)
                     || !serverPlayer.getEntityWorld().getServer().isSingleplayer() || economy == null) {
