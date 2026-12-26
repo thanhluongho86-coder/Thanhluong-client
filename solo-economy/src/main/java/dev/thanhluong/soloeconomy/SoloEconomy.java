@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import org.slf4j.Logger;
@@ -18,6 +19,10 @@ public final class SoloEconomy implements ModInitializer {
     public static final String MOD_ID = "solo_economy";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
     private static EconomyData economy;
+
+    private static MinecraftServer serverOf(ServerPlayerEntity player) {
+        return ((ServerWorld) player.getWorld()).getServer();
+    }
 
     @Override
     public void onInitialize() {
@@ -31,14 +36,15 @@ public final class SoloEconomy implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (economy == null) return;
             for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-                if (player.getServerWorld().isDebugWorld()) continue;
+                if (player.getWorld().isDebugWorld()) continue;
                 economy.addPlayTick(player.getUuid());
             }
         });
         PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) -> {
             if (!(player instanceof ServerPlayerEntity serverPlayer) || economy == null) return true;
-            // Multiplayer servers are intentionally excluded. LAN opened from a local save remains local.
-            if (!serverPlayer.getServer().isSingleplayer()) return true;
+            // Only an integrated local server is supported; dedicated servers are excluded.
+            MinecraftServer server = serverOf(serverPlayer);
+            if (!server.isSingleplayer()) return true;
             int fee = PriceCatalog.blockSellPrice(state.getBlock());
             if (fee <= 0) return true;
             if (!economy.charge(player.getUuid(), fee)) {
@@ -46,7 +52,7 @@ public final class SoloEconomy implements ModInitializer {
                         .formatted(Formatting.RED), false);
                 return false;
             }
-            economy.save(serverPlayer.getServer());
+            economy.save(server);
             player.sendMessage(Text.literal("Đã trả " + fee + " C để đào khối.")
                     .formatted(Formatting.GOLD), true);
             return true;
@@ -54,7 +60,7 @@ public final class SoloEconomy implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(literal("money").executes(ctx -> {
                 if (!(ctx.getSource().getEntity() instanceof ServerPlayerEntity player) || economy == null) return 0;
-                if (!player.getServer().isSingleplayer()) {
+                if (!serverOf(player).isSingleplayer()) {
                     player.sendMessage(Text.literal("Solo Economy chỉ hoạt động trong thế giới riêng."), false);
                     return 0;
                 }
@@ -64,14 +70,14 @@ public final class SoloEconomy implements ModInitializer {
             }));
             dispatcher.register(literal("sell").executes(ctx -> {
                 if (!(ctx.getSource().getEntity() instanceof ServerPlayerEntity player) || economy == null) return 0;
-                if (!player.getServer().isSingleplayer()) return 0;
+                if (!serverOf(player).isSingleplayer()) return 0;
                 player.sendMessage(Text.literal("Menu bán hàng đang được xây dựng; chưa có vật phẩm nào bị bán.")
                         .formatted(Formatting.YELLOW), false);
                 return 1;
             }));
             dispatcher.register(literal("shop").executes(ctx -> {
                 if (!(ctx.getSource().getEntity() instanceof ServerPlayerEntity player) || economy == null) return 0;
-                if (!player.getServer().isSingleplayer()) return 0;
+                if (!serverOf(player).isSingleplayer()) return 0;
                 player.sendMessage(Text.literal("Cửa hàng Solo Economy đang được xây dựng; chưa trừ Coin.")
                         .formatted(Formatting.YELLOW), false);
                 return 1;
