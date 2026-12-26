@@ -83,15 +83,18 @@ public final class SoloEconomy implements ModInitializer {
                     return;
                 }
                 int remaining = count;
+                long total = 0L;
                 for (int i = 0; i < player.getInventory().size() && remaining > 0; i++) {
                     ItemStack stack = player.getInventory().getStack(i);
                     if (!stack.isEmpty() && stack.isOf(item)) {
                         int take = Math.min(remaining, stack.getCount());
+                        ItemStack portion = stack.copy();
+                        portion.setCount(take);
+                        total += PriceCatalog.sellValue(portion);
                         stack.decrement(take);
                         remaining -= take;
                     }
                 }
-                long total = (long) unit * count;
                 economy.credit(player.getUuid(), total);
                 player.sendMessage(Text.literal("Đã bán " + count + " " + item.getName().getString() + " nhận " + total + " Coin.")
                         .formatted(Formatting.GREEN), false);
