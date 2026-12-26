@@ -51,7 +51,7 @@ public final class SoloEconomy implements ModInitializer {
             return false;
         });
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
-            if (world.isClient || !(player instanceof ServerPlayerEntity serverPlayer)
+            if (world.isClient() || !(player instanceof ServerPlayerEntity serverPlayer)
                     || !serverPlayer.getEntityWorld().getServer().isSingleplayer() || economy == null) {
                 return ActionResult.PASS;
             }
