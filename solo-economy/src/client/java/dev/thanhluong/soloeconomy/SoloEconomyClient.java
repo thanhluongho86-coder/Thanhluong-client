@@ -1,0 +1,14 @@
+package dev.thanhluong.soloeconomy;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.MinecraftClient;
+
+public final class SoloEconomyClient implements ClientModInitializer {
+    @Override public void onInitializeClient() {
+        ClientPlayNetworking.registerGlobalReceiver(MenuPayload.ID, (payload, context) -> {
+            MinecraftClient client = MinecraftClient.getInstance();
+            client.execute(() -> client.setScreen(new EconomyScreen(payload.menu(), payload.balance())));
+        });
+    }
+}
