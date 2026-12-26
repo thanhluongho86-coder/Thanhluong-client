@@ -95,11 +95,31 @@ public final class SoloEconomy implements ModInitializer {
             ServerPlayerEntity player = context.player();
             MinecraftServer server = serverOf(player);
             if (!server.isSingleplayer() || economy == null) return;
+            if (payload.sell() && payload.itemId().equals("*")) {
+                long total = 0L;
+                int soldStacks = 0;
+                for (int slot = 0; slot < player.getInventory().getMainStacks().size(); slot++) {
+                    ItemStack stack = player.getInventory().getMainStacks().get(slot);
+                    if (stack.isEmpty() || PriceCatalog.sellPrice(stack.getItem()) <= 0) continue;
+                    total += PriceCatalog.sellValue(stack);
+                    soldStacks += stack.getCount();
+                    player.getInventory().setStack(slot, ItemStack.EMPTY);
+                }
+                if (soldStacks == 0) {
+                    player.sendMessage(Text.literal("Không có vật phẩm để bán.").formatted(Formatting.RED), false);
+                    return;
+                }
+                economy.credit(player.getUuid(), total);
+                economy.save(server);
+                player.sendMessage(Text.literal("Đã bán toàn bộ " + soldStacks + " vật phẩm, nhận " + total + " Coin.")
+                        .formatted(Formatting.GREEN), false);
+                return;
+            }
             String rawId = payload.itemId();
             Identifier id = Identifier.tryParse(rawId);
             if (id == null || !Registries.ITEM.containsId(id)) return;
             Item item = Registries.ITEM.get(id);
-            int count = Math.max(1, Math.min(64, payload.count()));
+            int count = Math.max(1, Math.min(1000000, payload.count()));
             int unit = payload.sell() ? PriceCatalog.sellPrice(item) : PriceCatalog.buyPrice(item);
             if (unit <= 0) return;
 
