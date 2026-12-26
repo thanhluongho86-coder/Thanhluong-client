@@ -3,6 +3,7 @@ package dev.thanhluong.soloeconomy;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
@@ -127,6 +128,14 @@ public final class SoloEconomy implements ModInitializer {
             LOGGER.info("Solo Economy data loaded for world {}", server.getSaveProperties().getLevelName());
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> { if (economy != null) economy.save(server); });
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            ServerPlayerEntity player = handler.player;
+            if (economy == null || !server.isSingleplayer()) return;
+            if (economy.markWelcomed(player.getUuid())) {
+                ServerPlayNetworking.send(player, new MenuPayload("welcome", economy.balance(player.getUuid())));
+                economy.save(server);
+            }
+        });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (economy == null || !server.isSingleplayer()) return;
             hudSyncTicks++;
