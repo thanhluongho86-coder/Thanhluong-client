@@ -1,6 +1,8 @@
 package dev.thanhluong.soloeconomy;
 
 import net.minecraft.block.Block;
+import net.minecraft.item.BlockItem;
+import net.minecraft.item.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.component.DataComponentTypes;
@@ -26,7 +28,8 @@ public final class PriceCatalog {
         if (EPIC.contains(id)) return 75;
         if (id.equals("chest") || id.equals("trapped_chest")) return 3;
         if (id.equals("shulker_box") || id.endsWith("_shulker_box")) return 8;
-        return 0;
+        if (item == Items.AIR || item instanceof BlockItem) return 2;
+        return 1;
     }
 
     public static long sellValue(ItemStack stack) { return sellValue(stack, 0); }
