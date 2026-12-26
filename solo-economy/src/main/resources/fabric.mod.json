@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "solo_economy",
+  "version": "${version}",
+  "name": "Solo Economy",
+  "description": "A singleplayer-only economy with a custom shop, selling menus and block purchase prompts.",
+  "authors": ["Thanhluong"],
+  "environment": "*",
+  "entrypoints": { "main": ["dev.thanhluong.soloeconomy.SoloEconomy"] },
+  "depends": { "fabricloader": ">=0.18.4", "minecraft": "~1.21.11", "java": ">=21", "fabric-api": "*" }
+}
