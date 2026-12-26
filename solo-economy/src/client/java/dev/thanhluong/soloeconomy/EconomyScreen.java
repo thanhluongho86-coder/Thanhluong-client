@@ -87,44 +87,34 @@ public final class EconomyScreen extends Screen {
         gridX = panelX + (panelW - COLS * SLOT) / 2;
         gridY = panelY + 48;
 
+        visibleShopItems = menu.equals("sell") ? filteredSellItems() : filteredItems();
+        int buttonY = panelY + 20;
         if (menu.equals("sell")) {
-            int left = panelX + 12, top = panelY + 46;
-            addDrawableChild(ButtonWidget.builder(Text.literal("BÁN TẤT CẢ VẬT PHẨM"),
-                    b -> MinecraftClient.getInstance().setScreen(new TradeConfirmScreen("*", 1, true, totalSellValue())))
-                    .dimensions(left, top, panelW - 24, 22).build());
-            int row = 0;
-            for (Map.Entry<String, Integer> entry : sellable.entrySet()) {
-                if (row >= 6) break;
-                String id = entry.getKey();
-                Item item = Registries.ITEM.get(Identifier.of(id));
-                int count = entry.getValue();
-                int value = calculateSellValue(item, count);
-                addDrawableChild(ButtonWidget.builder(Text.literal(item.getName().getString() + " x" + count + "  ·  +" + format(value) + " VND"),
-                        b -> MinecraftClient.getInstance().setScreen(new TradeConfirmScreen(id, count, true, value)))
-                        .dimensions(left, top + 26 + row * 22, panelW - 24, 20).build());
-                row++;
-            }
+            addTab(panelX + 8, buttonY, "Túi đồ", "sell", 62);
+            addTab(panelX + 73, buttonY, "Khối", "sell_blocks", 52);
+            addTab(panelX + 128, buttonY, "Vật phẩm", "sell_items", 70);
+            addDrawableChild(ButtonWidget.builder(Text.literal("BÁN TẤT CẢ"), b ->
+                    MinecraftClient.getInstance().setScreen(new TradeConfirmScreen("*", 1, true, totalSellValue())))
+                    .dimensions(panelX + 201, buttonY, 112, 18).build());
         } else {
-            visibleShopItems = filteredItems();
-            int buttonY = panelY + 20;
             addTab(panelX + 8, buttonY, "Tất cả", "shop", 62);
             addTab(panelX + 73, buttonY, "Khối", "shop_blocks", 52);
             addTab(panelX + 128, buttonY, "Vật phẩm", "shop_items", 70);
             addTab(panelX + 201, buttonY, "Hiếm", "shop_ores", 48);
-            addDrawableChild(ButtonWidget.builder(Text.literal("←"), b -> changePage(-1))
-                    .dimensions(panelX + 8, panelY + 226, 38, 20).build());
-            addDrawableChild(ButtonWidget.builder(Text.literal("→"), b -> changePage(1))
-                    .dimensions(panelX + panelW - 46, panelY + 226, 38, 20).build());
-            addDrawableChild(ButtonWidget.builder(Text.literal("Đóng"), b -> close())
-                    .dimensions(panelX + panelW / 2 - 35, panelY + 226, 70, 20).build());
-            if (searchOpen) {
-                searchBox = new TextFieldWidget(textRenderer, panelX + 12, panelY + 2, panelW - 24, 18, Text.literal("Tìm kiếm"));
-                searchBox.setMaxLength(80);
-                searchBox.setPlaceholder(Text.literal("Nhập tên hoặc ID vật phẩm..."));
-                searchBox.setText(searchQuery);
-                addDrawableChild(searchBox);
-                setInitialFocus(searchBox);
-            }
+        }
+        addDrawableChild(ButtonWidget.builder(Text.literal("←"), b -> changePage(-1))
+                .dimensions(panelX + 8, panelY + 226, 38, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("→"), b -> changePage(1))
+                .dimensions(panelX + panelW - 46, panelY + 226, 38, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Đóng"), b -> close())
+                .dimensions(panelX + panelW / 2 - 35, panelY + 226, 70, 20).build());
+        if (searchOpen) {
+            searchBox = new TextFieldWidget(textRenderer, panelX + 12, panelY + 2, panelW - 24, 18, Text.literal("Tìm kiếm"));
+            searchBox.setMaxLength(80);
+            searchBox.setPlaceholder(Text.literal("Nhập tên hoặc ID vật phẩm..."));
+            searchBox.setText(searchQuery);
+            addDrawableChild(searchBox);
+            setInitialFocus(searchBox);
         }
     }
 
@@ -143,11 +133,28 @@ public final class EconomyScreen extends Screen {
 
     private static String format(long value) { return String.format("%,d", value).replace(',', '.'); }
 
+    private List<String> filteredSellItems() {
+        List<String> ids = new ArrayList<>();
+        String query = (searchBox == null ? searchQuery : searchBox.getText()).trim().toLowerCase(Locale.ROOT);
+        for (String id : sellable.keySet()) {
+            Item item = Registries.ITEM.get(Identifier.of(id));
+            if (!PriceCatalog.isTradeable(item) || PriceCatalog.sellPrice(item) <= 0) continue;
+            boolean block = item instanceof BlockItem;
+            if (menu.equals("sell_blocks") && !block) continue;
+            if (menu.equals("sell_items") && block) continue;
+            if (!query.isEmpty() && !id.toLowerCase(Locale.ROOT).contains(query)
+                    && !item.getName().getString().toLowerCase(Locale.ROOT).contains(query)) continue;
+            ids.add(id);
+        }
+        ids.sort(Comparator.naturalOrder());
+        return ids;
+    }
+
     private List<String> filteredItems() {
         List<String> ids = new ArrayList<>();
         String query = (searchBox == null ? searchQuery : searchBox.getText()).trim().toLowerCase(Locale.ROOT);
         for (Item item : Registries.ITEM) {
-            if (item == Items.AIR || PriceCatalog.buyPrice(item) <= 0) continue;
+            if (!PriceCatalog.isTradeable(item) || item == Items.AIR || PriceCatalog.buyPrice(item) <= 0) continue;
             boolean block = item instanceof BlockItem;
             String id = Registries.ITEM.getId(item).toString();
             String path = Registries.ITEM.getId(item).getPath();
