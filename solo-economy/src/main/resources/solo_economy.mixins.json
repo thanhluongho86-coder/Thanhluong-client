@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.thanhluong.soloeconomy",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["BlockPromptMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
