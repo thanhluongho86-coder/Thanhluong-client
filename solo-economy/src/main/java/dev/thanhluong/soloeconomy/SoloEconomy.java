@@ -306,9 +306,12 @@ public final class SoloEconomy implements ModInitializer {
         ServerWorld world = (ServerWorld) player.getEntityWorld();
         Random random = new Random();
         BlockPos origin = player.getBlockPos();
-        for (int attempt = 0; attempt < 40; attempt++) {
-            int x = origin.getX() + random.nextInt(6001) - 3000;
-            int z = origin.getZ() + random.nextInt(6001) - 3000;
+        // Only inspect chunks that are already loaded. Avoid synchronous generation of distant chunks.
+        for (int attempt = 0; attempt < 32; attempt++) {
+            int x = origin.getX() + random.nextInt(513) - 256;
+            int z = origin.getZ() + random.nextInt(513) - 256;
+            if (!world.getChunkManager().isChunkLoaded(x >> 4, z >> 4)) continue;
+
             int y = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, x, z);
             BlockPos feet = new BlockPos(x, y, z);
             BlockPos head = feet.up();
@@ -317,11 +320,12 @@ public final class SoloEconomy implements ModInitializer {
             if (!world.getBlockState(feet).isAir() || !world.getBlockState(head).isAir()) continue;
             var floorState = world.getBlockState(floor);
             if (!floorState.isSolidBlock(world, floor) || !floorState.getFluidState().isEmpty()) continue;
+
             player.teleport(world, x + 0.5, y, z + 0.5, Set.of(), player.getYaw(), player.getPitch(), true);
             player.sendMessage(Text.literal("Đã dịch chuyển ngẫu nhiên đến X: " + x + " Z: " + z).formatted(Formatting.GREEN), false);
             return 1;
         }
-        player.sendMessage(Text.literal("Không tìm được vị trí an toàn. Hãy thử /rtp lại.").formatted(Formatting.RED), false);
+        player.sendMessage(Text.literal("Không tìm thấy điểm an toàn trong khu vực chunk đã tải. Hãy di chuyển tới nơi khác rồi thử /rtp lại.").formatted(Formatting.RED), false);
         return 0;
     }
 
