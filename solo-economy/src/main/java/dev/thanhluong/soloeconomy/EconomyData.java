@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Map;
 import java.util.UUID;
 
@@ -18,6 +20,7 @@ public final class EconomyData {
     private static final String FILE_NAME = "solo-economy.json";
     private final Map<String, Long> balances = new HashMap<>();
     private final Map<String, Long> playTicks = new HashMap<>();
+    private final Set<String> welcomed = new HashSet<>();
 
     public long balance(UUID id) { return balances.getOrDefault(id.toString(), 500L); }
     public void setBalance(UUID id, long value) { balances.put(id.toString(), Math.max(0L, value)); }
@@ -31,6 +34,7 @@ public final class EconomyData {
     }
     public long playTicks(UUID id) { return playTicks.getOrDefault(id.toString(), 0L); }
     public void addPlayTick(UUID id) { playTicks.merge(id.toString(), 1L, Long::sum); }
+    public boolean markWelcomed(UUID id) { return welcomed.add(id.toString()); }
 
     public static EconomyData load(MinecraftServer server) {
         Path file = server.getSavePath(WorldSavePath.ROOT).resolve(FILE_NAME);
