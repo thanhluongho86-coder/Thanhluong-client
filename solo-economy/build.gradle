@@ -4,6 +4,16 @@ plugins {
 version = project.mod_version
 group = project.maven_group
 base { archivesName = project.archives_base_name }
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        "solo_economy" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
 repositories { maven { url = 'https://maven.fabricmc.net/' } }
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
