@@ -2,6 +2,9 @@ package dev.thanhluong.soloeconomy;
 
 import net.minecraft.block.Block;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.ContainerComponent;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 
@@ -21,7 +24,22 @@ public final class PriceCatalog {
         if (UNCOMMON.contains(id)) return 4;
         if (RARE.contains(id)) return 18;
         if (EPIC.contains(id)) return 75;
+        if (id.equals("chest") || id.equals("trapped_chest")) return 3;
+        if (id.equals("shulker_box") || id.endsWith("_shulker_box")) return 8;
         return 0;
+    }
+
+    public static long sellValue(ItemStack stack) { return sellValue(stack, 0); }
+
+    private static long sellValue(ItemStack stack, int depth) {
+        if (stack == null || stack.isEmpty()) return 0L;
+        long value = (long) sellPrice(stack.getItem()) * stack.getCount();
+        if (depth >= 2) return value;
+        ContainerComponent contents = stack.get(DataComponentTypes.CONTAINER);
+        if (contents != null) {
+            for (ItemStack nested : contents.iterateNonEmpty()) value += sellValue(nested, depth + 1) * stack.getCount();
+        }
+        return value;
     }
 
     public static int buyPrice(Item item) {
