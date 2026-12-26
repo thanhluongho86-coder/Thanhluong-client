@@ -1,4 +1,4 @@
-package dev.thanhluong.solo_economy;
+package dev.thanhluong.soloeconomy;
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
