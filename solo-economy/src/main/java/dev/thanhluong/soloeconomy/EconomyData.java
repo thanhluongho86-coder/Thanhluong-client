@@ -21,6 +21,20 @@ public final class EconomyData {
     private final Map<String, Long> balances = new HashMap<>();
     private final Map<String, Long> playTicks = new HashMap<>();
     private final Set<String> welcomed = new HashSet<>();
+    private final Map<String, HomeData> homes = new HashMap<>();
+
+    public static final class HomeData {
+        public String dimension;
+        public double x, y, z;
+        public float yaw, pitch;
+        public HomeData() {}
+        public HomeData(String dimension, double x, double y, double z, float yaw, float pitch) {
+            this.dimension = dimension; this.x = x; this.y = y; this.z = z; this.yaw = yaw; this.pitch = pitch;
+        }
+    }
+    public HomeData home(UUID id) { return homes.get(id.toString()); }
+    public void setHome(UUID id, HomeData home) { homes.put(id.toString(), home); }
+    public boolean removeHome(UUID id) { return homes.remove(id.toString()) != null; }
 
     public long balance(UUID id) { return balances.getOrDefault(id.toString(), 500L); }
     public void setBalance(UUID id, long value) { balances.put(id.toString(), Math.max(0L, value)); }
