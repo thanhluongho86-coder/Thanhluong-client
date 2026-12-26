@@ -32,7 +32,7 @@ public final class EconomyScreen extends Screen {
     public EconomyScreen(String menu, long balance) { this(menu, balance, 0); }
 
     private EconomyScreen(String menu, long balance, int page) {
-        super(Text.literal(menu.equals("sell") ? "Chợ bán vật phẩm" : "Cửa hàng Solo"));
+        super(Text.literal(menu.equals("sell") ? "VNG BUY - Chợ bán vật phẩm" : "VNG BUY - Cửa hàng"));
         this.menu = menu;
         this.balance = balance;
         this.page = Math.max(0, page);
@@ -85,7 +85,7 @@ public final class EconomyScreen extends Screen {
                 Item item = Registries.ITEM.get(Identifier.of(id));
                 int count = entry.getValue();
                 int value = calculateSellValue(item, count);
-                addDrawableChild(ButtonWidget.builder(Text.literal(item.getName().getString() + " x" + count + "  ·  +" + value + " C"),
+                addDrawableChild(ButtonWidget.builder(Text.literal(item.getName().getString() + " x" + count + "  ·  +" + String.format("%,d", value).replace(',', '.') + " VND"),
                         b -> MinecraftClient.getInstance().setScreen(new TradeConfirmScreen(id, count, true, value)))
                         .dimensions(left, top + 52 + row * 22, 300, 20).build());
                 row++;
@@ -144,7 +144,7 @@ public final class EconomyScreen extends Screen {
         context.fill(x, y, x + 330, y + 250, 0xEE171B22);
         context.fill(x, y, x + 330, y + 3, 0xFFFFC857);
         context.drawCenteredTextWithShadow(textRenderer, title, width / 2, y + 12, 0xFFFFD36A);
-        context.drawCenteredTextWithShadow(textRenderer, Text.literal("Số dư: " + balance + " Coin"), width / 2, y + 28, 0xFF62D69B);
+        context.drawCenteredTextWithShadow(textRenderer, Text.literal("Số dư: " + String.format("%,d", balance).replace(',', '.') + " VND"), width / 2, y + 28, 0xFF62D69B);
         if (!menu.equals("sell")) {
             visibleShopItems = filteredItems();
             int start = page * 7;
@@ -157,7 +157,7 @@ public final class EconomyScreen extends Screen {
                 int yy = y + 83 + row * 20;
                 context.fill(x + 14, yy, x + 316, yy + 18, 0xFF252C35);
                 context.drawTextWithShadow(textRenderer, item.getName(), x + 20, yy + 5, 0xFFF0F0F0);
-                String meta = PriceCatalog.rarity(item) + "  ·  " + price + " Coin";
+                String meta = PriceCatalog.rarity(item) + "  ·  " + String.format("%,d", price).replace(',', '.') + " VND";
                 context.drawTextWithShadow(textRenderer, Text.literal(meta), x + 172, yy + 5, 0xFFFFD36A);
                 row++;
             }
