@@ -95,16 +95,16 @@ public final class SoloEconomy implements ModInitializer {
             int price = PriceCatalog.blockSellPrice(world.getBlockState(pos).getBlock());
             if (price <= 0) return;
             if (!economy.charge(player.getUuid(), price)) {
-                player.sendMessage(Text.literal("Không đủ Coin để đào khối này.").formatted(Formatting.RED), false);
+                player.sendMessage(Text.literal("Không đủ VND để đào khối này.").formatted(Formatting.RED), false);
                 return;
             }
             if (!player.interactionManager.tryBreakBlock(pos)) {
                 economy.credit(player.getUuid(), price);
-                player.sendMessage(Text.literal("Không thể đào khối; Coin đã được hoàn lại.").formatted(Formatting.YELLOW), false);
+                player.sendMessage(Text.literal("Không thể đào khối; VND đã được hoàn lại.").formatted(Formatting.YELLOW), false);
                 return;
             }
             economy.save(server);
-            player.sendMessage(Text.literal("Đã thanh toán " + price + " Coin.").formatted(Formatting.GOLD), true);
+            player.sendMessage(Text.literal("Đã thanh toán " + price + " VND.").formatted(Formatting.GOLD), true);
         });
         ServerPlayNetworking.registerGlobalReceiver(TradePayload.ID, (payload, context) -> {
             ServerPlayerEntity player = context.player();
@@ -126,7 +126,7 @@ public final class SoloEconomy implements ModInitializer {
                 }
                 economy.credit(player.getUuid(), total);
                 economy.save(server);
-                player.sendMessage(Text.literal("Đã bán toàn bộ " + soldStacks + " vật phẩm, nhận " + total + " Coin.")
+                player.sendMessage(Text.literal("Đã bán toàn bộ " + soldStacks + " vật phẩm, nhận " + total + " VND.")
                         .formatted(Formatting.GREEN), false);
                 return;
             }
@@ -161,7 +161,7 @@ public final class SoloEconomy implements ModInitializer {
                     }
                 }
                 economy.credit(player.getUuid(), total);
-                player.sendMessage(Text.literal("Đã bán " + count + " " + item.getName().getString() + " nhận " + total + " Coin.")
+                player.sendMessage(Text.literal("Đã bán " + count + " " + item.getName().getString() + " nhận " + total + " VND.")
                         .formatted(Formatting.GREEN), false);
             } else {
                 int capacity = 0;
@@ -171,12 +171,12 @@ public final class SoloEconomy implements ModInitializer {
                     else if (stack.isOf(item)) capacity += item.getMaxCount() - stack.getCount();
                 }
                 if (capacity < count) {
-                    player.sendMessage(Text.literal("Túi đồ không đủ chỗ; chưa trừ Coin.").formatted(Formatting.RED), false);
+                    player.sendMessage(Text.literal("Túi đồ không đủ chỗ; chưa trừ VND.").formatted(Formatting.RED), false);
                     return;
                 }
                 long total = (long) unit * count;
                 if (!economy.charge(player.getUuid(), total)) {
-                    player.sendMessage(Text.literal("Không đủ Coin.").formatted(Formatting.RED), false);
+                    player.sendMessage(Text.literal("Không đủ VND.").formatted(Formatting.RED), false);
                     return;
                 }
                 ItemStack bought = new ItemStack(item, count);
@@ -185,7 +185,7 @@ public final class SoloEconomy implements ModInitializer {
                     player.sendMessage(Text.literal("Giao dịch đã hoàn tiền vì không thể thêm vật phẩm.").formatted(Formatting.RED), false);
                     return;
                 }
-                player.sendMessage(Text.literal("Đã mua " + count + " " + item.getName().getString() + " với giá " + total + " Coin.")
+                player.sendMessage(Text.literal("Đã mua " + count + " " + item.getName().getString() + " với giá " + total + " VND.")
                         .formatted(Formatting.GREEN), false);
             }
             economy.save(server);
@@ -221,7 +221,7 @@ public final class SoloEconomy implements ModInitializer {
             dispatcher.register(literal("money").executes(ctx -> {
                 if (!(ctx.getSource().getEntity() instanceof ServerPlayerEntity player) || economy == null) return 0;
                 if (!enabled(player)) return 0;
-                player.sendMessage(Text.literal("Số dư: " + economy.balance(player.getUuid()) + " Coin").formatted(Formatting.GOLD), false);
+                player.sendMessage(Text.literal("Số dư: " + String.format("%,d", economy.balance(player.getUuid())).replace(',', '.') + " VND").formatted(Formatting.GOLD), false);
                 return 1;
             }));
             dispatcher.register(literal("sell").executes(ctx -> openMenu(ctx.getSource().getEntity(), "sell")));
