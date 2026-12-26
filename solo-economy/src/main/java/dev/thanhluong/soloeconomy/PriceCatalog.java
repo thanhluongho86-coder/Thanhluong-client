@@ -1,0 +1,44 @@
+package dev.thanhluong.soloeconomy;
+
+import net.minecraft.block.Block;
+import net.minecraft.item.Item;
+import net.minecraft.registry.Registries;
+import net.minecraft.util.Identifier;
+
+import java.util.Set;
+
+/** Conservative starter prices. Buy prices are always above sell prices. */
+public final class PriceCatalog {
+    private PriceCatalog() {}
+    private static final Set<String> COMMON = Set.of("stone","cobblestone","dirt","sand","gravel","netherrack","deepslate");
+    private static final Set<String> UNCOMMON = Set.of("coal","copper_ingot","raw_copper","iron_ingot","raw_iron","lapis_lazuli","redstone");
+    private static final Set<String> RARE = Set.of("gold_ingot","raw_gold","diamond","emerald","amethyst_shard");
+    private static final Set<String> EPIC = Set.of("ancient_debris","netherite_scrap","netherite_ingot","nether_star");
+
+    public static int sellPrice(Item item) {
+        String id = Registries.ITEM.getId(item).getPath();
+        if (COMMON.contains(id)) return 1;
+        if (UNCOMMON.contains(id)) return 4;
+        if (RARE.contains(id)) return 18;
+        if (EPIC.contains(id)) return 75;
+        return 0;
+    }
+
+    public static int buyPrice(Item item) {
+        int sell = sellPrice(item);
+        return sell == 0 ? 0 : Math.max(sell + 1, (int)Math.ceil(sell * 1.65));
+    }
+
+    public static int blockSellPrice(Block block) {
+        return sellPrice(block.asItem());
+    }
+
+    public static String rarity(Item item) {
+        int price = sellPrice(item);
+        if (price == 0) return "Không định giá";
+        if (price == 1) return "Phổ thông";
+        if (price <= 4) return "Không phổ biến";
+        if (price <= 18) return "Hiếm";
+        return "Cực hiếm";
+    }
+}
