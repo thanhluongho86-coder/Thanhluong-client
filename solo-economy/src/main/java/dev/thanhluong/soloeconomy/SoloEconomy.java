@@ -55,14 +55,14 @@ public final class SoloEconomy implements ModInitializer {
     @Override public void onInitialize() {
         ServerLivingEntityEvents.ALLOW_DEATH.register((entity, damageSource, damageAmount) -> {
             if (!(entity instanceof ServerPlayerEntity player) || !enabled(player) || economy == null) return true;
-            final long reviveCost = 100L;
+            final long reviveCost = 100_000L;
             if (economy.charge(player.getUuid(), reviveCost)) {
                 economy.save(serverOf(player));
-                player.sendMessage(Text.literal("Đã trả 100 Coin để hồi sinh.").formatted(Formatting.GOLD), false);
+                player.sendMessage(Text.literal("Đã trả 100.000 VND để hồi sinh.").formatted(Formatting.GOLD), false);
                 return true;
             }
             player.setHealth(1.0F);
-            player.sendMessage(Text.literal("Không đủ 100 Coin để hồi sinh. Cái chết đã bị hủy; hãy kiếm thêm Coin.").formatted(Formatting.RED), false);
+            player.sendMessage(Text.literal("Không đủ 100.000 VND để hồi sinh. Cái chết đã bị hủy; hãy kiếm thêm VND.").formatted(Formatting.RED), false);
             return false;
         });
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
@@ -72,13 +72,13 @@ public final class SoloEconomy implements ModInitializer {
             }
             BlockPos pos = hit.getBlockPos();
             if (world.getBlockState(pos).createScreenHandlerFactory(world, pos) == null) return ActionResult.PASS;
-            final long openCost = 5L;
+            final long openCost = 5_000L;
             if (!economy.charge(serverPlayer.getUuid(), openCost)) {
-                serverPlayer.sendMessage(Text.literal("Không đủ 5 Coin để mở rương/container.").formatted(Formatting.RED), false);
+                serverPlayer.sendMessage(Text.literal("Không đủ 5.000 VND để mở rương/container.").formatted(Formatting.RED), false);
                 return ActionResult.FAIL;
             }
             economy.save(serverPlayer.getEntityWorld().getServer());
-            serverPlayer.sendMessage(Text.literal("Đã trả 5 Coin để mở.").formatted(Formatting.GOLD), true);
+            serverPlayer.sendMessage(Text.literal("Đã trả 5.000 VND để mở.").formatted(Formatting.GOLD), true);
             return ActionResult.PASS;
         });
         PayloadTypeRegistry.playS2C().register(MenuPayload.ID, MenuPayload.CODEC);
@@ -193,7 +193,7 @@ public final class SoloEconomy implements ModInitializer {
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             economy = EconomyData.load(server);
-            LOGGER.info("Solo Economy data loaded for world {}", server.getSaveProperties().getLevelName());
+            LOGGER.info("VNG BUY data loaded for world {}", server.getSaveProperties().getLevelName());
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> { if (economy != null) economy.save(server); });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
