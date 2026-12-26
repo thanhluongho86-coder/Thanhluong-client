@@ -46,7 +46,7 @@ public final class EconomyScreen extends Screen {
                 int count = entry.getValue();
                 int value = PriceCatalog.sellPrice(item) * count;
                 addDrawableChild(ButtonWidget.builder(Text.literal(item.getName().getString() + " x" + count + "  ·  +" + value + " C"),
-                        b -> client.setScreen(new TradeConfirmScreen(id, count, true, value)))
+                        b -> MinecraftClient.getInstance().setScreen(new TradeConfirmScreen(id, count, true, value)))
                         .dimensions(left, top + 28 + row * 22, 300, 20).build());
                 row++;
             }
