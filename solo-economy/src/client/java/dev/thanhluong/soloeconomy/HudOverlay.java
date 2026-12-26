@@ -24,7 +24,7 @@ public final class HudOverlay {
                 Identifier.of("solo_economy", "economy_hud"), HudOverlay::render);
     }
 
-    private static void render(DrawContext context, net.minecraft.client.DeltaTracker tickCounter) {
+    private static void render(DrawContext context, net.minecraft.client.render.RenderTickCounter tickCounter) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.world == null) return;
         int x = context.getScaledWindowWidth() - 126;
