@@ -13,32 +13,49 @@ public final class BlockConfirmScreen extends Screen {
     private final int price;
 
     public BlockConfirmScreen(BlockPos pos, String blockName, int price) {
-        super(Text.literal("Xác nhận đào khối"));
+        super(Text.literal("VNG BUY - Mua quyền khai thác"));
         this.pos = pos.toImmutable();
         this.blockName = blockName;
         this.price = price;
     }
 
-    @Override protected void init() {
-        int x = width / 2 - 105, y = height / 2 + 20;
-        addDrawableChild(ButtonWidget.builder(Text.literal("Mua / Đào"), b -> {
+    @Override
+    protected void init() {
+        int x = width / 2 - 108;
+        int y = height / 2 + 34;
+        addDrawableChild(ButtonWidget.builder(Text.literal("Mua ngay"), button -> {
             ClientPlayNetworking.send(new BlockPurchasePayload(pos.getX(), pos.getY(), pos.getZ()));
             close();
-        }).dimensions(x, y, 100, 22).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Không"), b -> close())
-                .dimensions(x + 110, y, 100, 22).build());
+        }).dimensions(x, y, 104, 24).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Hủy"), button -> close())
+                .dimensions(x + 112, y, 104, 24).build());
     }
 
-    @Override public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    @Override
+    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         renderBackground(context, mouseX, mouseY, delta);
-        int x = width / 2 - 150, y = height / 2 - 55;
-        context.fill(x, y, x + 300, y + 120, 0xEE171B22);
-        context.fill(x, y, x + 300, y + 3, 0xFFFFC857);
-        context.drawCenteredTextWithShadow(textRenderer, title, width / 2, y + 15, 0xFFFFD36A);
-        context.drawCenteredTextWithShadow(textRenderer, Text.literal("Đào " + blockName + "?"), width / 2, y + 43, 0xFFFFFFFF);
-        context.drawCenteredTextWithShadow(textRenderer, Text.literal("Chi phí: " + price + " Coin"), width / 2, y + 62, 0xFFFFC857);
+        int panelWidth = 340;
+        int panelHeight = 142;
+        int x = width / 2 - panelWidth / 2;
+        int y = height / 2 - panelHeight / 2;
+
+        context.fill(x, y, x + panelWidth, y + panelHeight, 0xEE11151D);
+        context.fill(x, y, x + panelWidth, y + 3, 0xFFFFC857);
+        context.fill(x, y + panelHeight - 2, x + panelWidth, y + panelHeight, 0xFF8A35D6);
+
+        context.drawCenteredTextWithShadow(textRenderer, Text.literal("VNG BUY")
+                .formatted(net.minecraft.util.Formatting.GOLD), width / 2, y + 13, 0xFFFFD45E);
+        context.drawCenteredTextWithShadow(textRenderer,
+                Text.literal("Bạn cần mua " + blockName + " để có thể khai thác!"),
+                width / 2, y + 39, 0xFFFFFFFF);
+        context.drawCenteredTextWithShadow(textRenderer,
+                Text.literal("Giá: " + String.format("%,d", price).replace(',', '.') + " VND"),
+                width / 2, y + 61, 0xFFFFD45E);
         super.render(context, mouseX, mouseY, delta);
     }
 
-    @Override public boolean shouldPause() { return false; }
+    @Override
+    public boolean shouldPause() {
+        return false;
+    }
 }
