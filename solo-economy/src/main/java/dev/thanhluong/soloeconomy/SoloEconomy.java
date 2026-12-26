@@ -21,7 +21,7 @@ public final class SoloEconomy implements ModInitializer {
     private static EconomyData economy;
 
     private static MinecraftServer serverOf(ServerPlayerEntity player) {
-        return ((ServerWorld) player.getWorld()).getServer();
+        return ((ServerWorld) player.getEntityWorld()).getServer();
     }
 
     @Override
