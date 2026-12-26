@@ -46,7 +46,7 @@ public final class EconomyScreen extends Screen {
                 int count = entry.getValue();
                 int value = PriceCatalog.sellPrice(item) * count;
                 addDrawableChild(ButtonWidget.builder(Text.literal(item.getName().getString() + " x" + count + "  ·  +" + value + " C"),
-                        b -> ClientPlayNetworking.send(new TradePayload(true, id, count)))
+                        b -> client.setScreen(new TradeConfirmScreen(id, count, true, value)))
                         .dimensions(left, top + 28 + row * 22, 300, 20).build());
                 row++;
             }
@@ -59,7 +59,7 @@ public final class EconomyScreen extends Screen {
                 int price = PriceCatalog.buyPrice(item);
                 if (price <= 0) continue;
                 addDrawableChild(ButtonWidget.builder(Text.literal(item.getName().getString() + "  ·  " + price + " C"),
-                        b -> ClientPlayNetworking.send(new TradePayload(false, "minecraft:" + id, 1)))
+                        b -> client.setScreen(new TradeConfirmScreen("minecraft:" + id, 1, false, price)))
                         .dimensions(left, top + 28 + row * 22, 300, 20).build());
                 row++;
             }
