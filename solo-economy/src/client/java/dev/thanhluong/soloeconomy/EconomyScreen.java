@@ -1,7 +1,9 @@
-package dev.thanhluong.solo_economy;
+package dev.thanhluong.soloeconomy;
 
-import dev.thanhluong.solo_economy.TradePayload;
+import net.minecraft.client.MinecraftClient;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import dev.thanhluong.soloeconomy.TradePayload;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
