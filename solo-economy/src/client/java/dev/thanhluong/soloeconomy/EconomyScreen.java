@@ -35,6 +35,24 @@ public final class EconomyScreen extends Screen {
         }
     }
 
+    private int calculateSellValue(Item item, int wanted) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null) return 0;
+        int remaining = wanted;
+        long total = 0L;
+        for (int i = 0; i < client.player.getInventory().size() && remaining > 0; i++) {
+            ItemStack stack = client.player.getInventory().getStack(i);
+            if (!stack.isEmpty() && stack.isOf(item)) {
+                int take = Math.min(remaining, stack.getCount());
+                ItemStack portion = stack.copy();
+                portion.setCount(take);
+                total += PriceCatalog.sellValue(portion);
+                remaining -= take;
+            }
+        }
+        return (int)Math.min(Integer.MAX_VALUE, total);
+    }
+
     @Override protected void init() {
         int left = width / 2 - 150, top = height / 2 - 90;
         if (menu.equals("sell")) {
@@ -44,7 +62,7 @@ public final class EconomyScreen extends Screen {
                 String id = entry.getKey();
                 Item item = Registries.ITEM.get(Identifier.of(id));
                 int count = entry.getValue();
-                int value = PriceCatalog.sellPrice(item) * count;
+                int value = calculateSellValue(item, count);
                 addDrawableChild(ButtonWidget.builder(Text.literal(item.getName().getString() + " x" + count + "  ·  +" + value + " C"),
                         b -> MinecraftClient.getInstance().setScreen(new TradeConfirmScreen(id, count, true, value)))
                         .dimensions(left, top + 28 + row * 22, 300, 20).build());
