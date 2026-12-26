@@ -7,6 +7,8 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.minecraft.util.ActionResult;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -35,6 +37,22 @@ public final class SoloEconomy implements ModInitializer {
     }
 
     @Override public void onInitialize() {
+        UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
+            if (world.isClient || !(player instanceof ServerPlayerEntity serverPlayer)
+                    || !serverPlayer.getEntityWorld().getServer().isSingleplayer() || economy == null) {
+                return ActionResult.PASS;
+            }
+            BlockPos pos = hit.getBlockPos();
+            if (world.getBlockState(pos).createScreenHandlerFactory(world, pos) == null) return ActionResult.PASS;
+            final long openCost = 5L;
+            if (!economy.charge(serverPlayer.getUuid(), openCost)) {
+                serverPlayer.sendMessage(Text.literal("Không đủ 5 Coin để mở rương/container.").formatted(Formatting.RED), false);
+                return ActionResult.FAIL;
+            }
+            economy.save(serverPlayer.getEntityWorld().getServer());
+            serverPlayer.sendMessage(Text.literal("Đã trả 5 Coin để mở.").formatted(Formatting.GOLD), true);
+            return ActionResult.PASS;
+        });
         PayloadTypeRegistry.playS2C().register(MenuPayload.ID, MenuPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(HudPayload.ID, HudPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(TradePayload.ID, TradePayload.CODEC);
