@@ -38,7 +38,7 @@ public final class PriceCatalog {
     );
     private static final Set<String> LEGENDARY = Set.of("elytra","dragon_egg","nether_star");
 
-    public static int sellPrice(Item item) {
+    private static int baseSellPrice(Item item) {
         if (item == null || item == Items.AIR) return 0;
         String id = Registries.ITEM.getId(item).getPath();
         if (LEGENDARY.contains(id)) {
@@ -56,6 +56,9 @@ public final class PriceCatalog {
         if (item instanceof BlockItem) return 2;
         return 2;
     }
+
+    /** Prices are stored and displayed as Vietnamese dong (VND). */
+    public static int sellPrice(Item item) { return Math.multiplyExact(baseSellPrice(item), 1000); }
 
     public static long sellValue(ItemStack stack) { return sellValue(stack, 0); }
 
@@ -81,9 +84,9 @@ public final class PriceCatalog {
         String id = Registries.ITEM.getId(item).getPath();
         if (LEGENDARY.contains(id)) return "Huyền thoại";
         int price = sellPrice(item);
-        if (price >= 150) return "Cực hiếm";
-        if (price >= 25) return "Hiếm";
-        if (price >= 5) return "Không phổ biến";
+        if (price >= 150000) return "Cực hiếm";
+        if (price >= 25000) return "Hiếm";
+        if (price >= 5000) return "Không phổ biến";
         return "Phổ thông";
     }
 }
