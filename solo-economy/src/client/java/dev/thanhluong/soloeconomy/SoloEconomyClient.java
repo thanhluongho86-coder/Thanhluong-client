@@ -9,7 +9,7 @@ public final class SoloEconomyClient implements ClientModInitializer {
         HudOverlay.register();
         ClientPlayNetworking.registerGlobalReceiver(MenuPayload.ID, (payload, context) -> {
             MinecraftClient client = MinecraftClient.getInstance();
-            client.execute(() -> client.setScreen(new EconomyScreen(payload.menu(), payload.balance())));
+            client.execute(() -> client.setScreen(payload.menu().equals("welcome") ? new WelcomeScreen(payload.balance()) : new EconomyScreen(payload.menu(), payload.balance())));
         });
         ClientPlayNetworking.registerGlobalReceiver(HudPayload.ID, (payload, context) ->
                 HudOverlay.update(payload.balance(), payload.playTicks(), payload.players()));
