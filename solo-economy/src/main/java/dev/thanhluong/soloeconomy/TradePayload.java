@@ -8,8 +8,8 @@ import net.minecraft.util.Identifier;
 
 public record TradePayload(boolean sell, String itemId, int count) implements CustomPayload {
     public static final Id<TradePayload> ID = new Id<>(Identifier.of(SoloEconomy.MOD_ID, "trade"));
-    public static final PacketCodec<RegistryByteBuf, TradePayload> CODEC = StreamCodec.composite(
-            PacketCodecs.BOOL, TradePayload::sell,
+    public static final PacketCodec<RegistryByteBuf, TradePayload> CODEC = PacketCodec.tuple(
+            PacketCodecs.BOOLEAN, TradePayload::sell,
             PacketCodecs.STRING, TradePayload::itemId,
             PacketCodecs.VAR_INT, TradePayload::count,
             TradePayload::new);
