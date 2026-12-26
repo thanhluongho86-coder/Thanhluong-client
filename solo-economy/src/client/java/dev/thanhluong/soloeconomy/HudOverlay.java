@@ -28,11 +28,11 @@ public final class HudOverlay {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.world == null) return;
         int x = context.getScaledWindowWidth() - 126;
-        int y = 8;
+        int y = context.getScaledWindowHeight() - 64;
         context.fill(x - 7, y - 5, x + 119, y + 53, 0xB8171B22);
         context.fill(x - 7, y - 5, x + 119, y - 3, 0xFFFFC857);
-        context.drawTextWithShadow(client.textRenderer, Text.literal("SOLO ECONOMY"), x, y, 0xFFFFD36A);
-        context.drawTextWithShadow(client.textRenderer, Text.literal("Coin: " + balance), x, y + 13, 0xFF62D69B);
+        context.drawTextWithShadow(client.textRenderer, Text.literal("VNG BUY"), x, y, 0xFFFFD36A);
+        context.drawTextWithShadow(client.textRenderer, Text.literal("VND: " + String.format("%,d", balance).replace(',', '.')), x, y + 13, 0xFF62D69B);
         long seconds = playTicks / 20;
         context.drawTextWithShadow(client.textRenderer,
                 Text.literal(String.format("Chơi: %02d:%02d", seconds / 3600, (seconds / 60) % 60)), x, y + 26, 0xFFFFFFFF);
