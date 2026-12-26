@@ -5,6 +5,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.BlockItem;
@@ -23,6 +24,9 @@ public final class EconomyScreen extends Screen {
     private final long balance;
     private final Map<String, Integer> sellable = new LinkedHashMap<>();
     private final int page;
+    private String searchQuery = "";
+    private TextFieldWidget searchBox;
+    private List<String> visibleShopItems = List.of();
 
     public EconomyScreen(String menu, long balance) { this(menu, balance, 0); }
 
@@ -88,34 +92,18 @@ public final class EconomyScreen extends Screen {
             if (row == 0) addDrawableChild(ButtonWidget.builder(Text.literal("Không có vật phẩm được định giá"), b -> {})
                     .dimensions(left, top + 35, 300, 20).build());
         } else {
-            addCategory(left, top, "Tất cả", "shop");
-            addCategory(left + 102, top, "Khối", "shop_blocks");
-            addCategory(left + 204, top, "Quặng & hiếm", "shop_ores");
-            List<String> ids = itemsForCategory();
-            int start = page * 7;
-            int end = Math.min(ids.size(), start + 7);
-            int row = 0;
-            for (int index = start; index < end; index++) {
-                String id = ids.get(index);
-                Item item = Registries.ITEM.get(Identifier.of(id));
-                int price = PriceCatalog.buyPrice(item);
-                if (price <= 0) continue;
-                int y = top + 28 + row * 22;
-                int[] quantities = {1, 16, 64};
-                for (int q = 0; q < quantities.length; q++) {
-                    int count = quantities[q];
-                    int total = price * count;
-                    String label = (q == 0 ? item.getName().getString() + " x1" : "x" + count) + " · " + total + "C";
-                    addDrawableChild(ButtonWidget.builder(Text.literal(label),
-                            b -> MinecraftClient.getInstance().setScreen(new TradeConfirmScreen(id, count, false, total)))
-                            .dimensions(left + q * 102, y, 98, 20).build());
-                }
-                row++;
-            }
+            addCategory(left, top + 25, "Tất cả", "shop");
+            addCategory(left + 102, top + 25, "Khối", "shop_blocks");
+            addCategory(left + 204, top + 25, "Quặng & hiếm", "shop_ores");
+            searchBox = new TextFieldWidget(textRenderer, left, top + 50, 300, 20, Text.literal("Tìm vật phẩm"));
+            searchBox.setMaxLength(80);
+            searchBox.setPlaceholder(Text.literal("Tìm kiếm tên hoặc ID vật phẩm..."));
+            addDrawableChild(searchBox);
+            visibleShopItems = filteredItems();
             if (page > 0) addDrawableChild(ButtonWidget.builder(Text.literal("< Trang trước"),
                     b -> MinecraftClient.getInstance().setScreen(new EconomyScreen(menu, balance, page - 1)))
                     .dimensions(left, top + 166, 145, 20).build());
-            if (end < ids.size()) addDrawableChild(ButtonWidget.builder(Text.literal("Trang sau >"),
+            if ((page + 1) * 7 < visibleShopItems.size()) addDrawableChild(ButtonWidget.builder(Text.literal("Trang sau >"),
                     b -> MinecraftClient.getInstance().setScreen(new EconomyScreen(menu, balance, page + 1)))
                     .dimensions(left + 155, top + 166, 145, 20).build());
         }
@@ -129,17 +117,21 @@ public final class EconomyScreen extends Screen {
                 .dimensions(x, y, 98, 20).build());
     }
 
-    private List<String> itemsForCategory() {
+    private List<String> filteredItems() {
         List<String> ids = new ArrayList<>();
+        String query = searchBox == null ? "" : searchBox.getText().trim().toLowerCase(java.util.Locale.ROOT);
         for (Item item : Registries.ITEM) {
             if (item == net.minecraft.item.Items.AIR || PriceCatalog.buyPrice(item) <= 0) continue;
             boolean block = item instanceof BlockItem;
+            String id = Registries.ITEM.getId(item).toString();
             String path = Registries.ITEM.getId(item).getPath();
             if (menu.equals("shop_blocks") && !block) continue;
             if (menu.equals("shop_ores") && !(path.contains("ore") || path.contains("ingot")
                     || path.contains("diamond") || path.contains("emerald") || path.contains("raw_")
                     || path.contains("netherite") || path.contains("amethyst"))) continue;
-            ids.add(Registries.ITEM.getId(item).toString());
+            if (!query.isEmpty() && !id.toLowerCase(java.util.Locale.ROOT).contains(query)
+                    && !item.getName().getString().toLowerCase(java.util.Locale.ROOT).contains(query)) continue;
+            ids.add(id);
         }
         ids.sort(Comparator.naturalOrder());
         return ids;
@@ -152,7 +144,48 @@ public final class EconomyScreen extends Screen {
         context.fill(x, y, x + 330, y + 3, 0xFFFFC857);
         context.drawCenteredTextWithShadow(textRenderer, title, width / 2, y + 12, 0xFFFFD36A);
         context.drawCenteredTextWithShadow(textRenderer, Text.literal("Số dư: " + balance + " Coin"), width / 2, y + 28, 0xFF62D69B);
+        if (!menu.equals("sell")) {
+            visibleShopItems = filteredItems();
+            int start = page * 7;
+            int end = Math.min(visibleShopItems.size(), start + 7);
+            int row = 0;
+            for (int index = start; index < end; index++) {
+                String id = visibleShopItems.get(index);
+                Item item = Registries.ITEM.get(Identifier.of(id));
+                int price = PriceCatalog.buyPrice(item);
+                int yy = y + 83 + row * 20;
+                context.fill(x + 14, yy, x + 316, yy + 18, 0xFF252C35);
+                context.drawTextWithShadow(textRenderer, item.getName(), x + 20, yy + 5, 0xFFF0F0F0);
+                String meta = PriceCatalog.rarity(item) + "  ·  " + price + " Coin";
+                context.drawTextWithShadow(textRenderer, Text.literal(meta), x + 172, yy + 5, 0xFFFFD36A);
+                row++;
+            }
+            if (visibleShopItems.isEmpty()) {
+                context.drawCenteredTextWithShadow(textRenderer, Text.literal("Không tìm thấy vật phẩm"), width / 2, y + 112, 0xFFFF7777);
+            }
+            context.drawTextWithShadow(textRenderer, Text.literal("Chọn vật phẩm để xem số lượng và xác nhận mua"), x + 18, y + 229, 0xFFB9C0C9);
+        }
         super.render(context, mouseX, mouseY, delta);
+    }
+
+    @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (!menu.equals("sell") && button == 0) {
+            int x = width / 2 - 165, y = height / 2 - 115;
+            int start = page * 7;
+            int end = Math.min(visibleShopItems.size(), start + 7);
+            for (int index = start; index < end; index++) {
+                int row = index - start;
+                int yy = y + 83 + row * 20;
+                if (mouseX >= x + 14 && mouseX <= x + 316 && mouseY >= yy && mouseY <= yy + 18) {
+                    String id = visibleShopItems.get(index);
+                    Item item = Registries.ITEM.get(Identifier.of(id));
+                    int price = PriceCatalog.buyPrice(item);
+                    MinecraftClient.getInstance().setScreen(new TradeConfirmScreen(id, 1, false, price));
+                    return true;
+                }
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override public boolean shouldPause() { return false; }
