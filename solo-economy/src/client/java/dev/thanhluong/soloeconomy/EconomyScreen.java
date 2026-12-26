@@ -16,9 +16,8 @@ import java.util.Map;
 
 public final class EconomyScreen extends Screen {
     private final String menu;
-    private long balance;
+    private final long balance;
     private final Map<String, Integer> sellable = new LinkedHashMap<>();
-    private static final String[] SHOP_ITEMS = {"stone","coal","iron_ingot","gold_ingot","diamond","emerald","ancient_debris","netherite_ingot"};
 
     public EconomyScreen(String menu, long balance) {
         super(Text.literal(menu.equals("sell") ? "Chợ bán vật phẩm" : "Cửa hàng Solo"));
@@ -62,7 +61,7 @@ public final class EconomyScreen extends Screen {
                 if (row >= 7) break;
                 String id = entry.getKey();
                 Item item = Registries.ITEM.get(Identifier.of(id));
-                int count = entry.getValue();
+                int count = Math.min(64, entry.getValue());
                 int value = calculateSellValue(item, count);
                 addDrawableChild(ButtonWidget.builder(Text.literal(item.getName().getString() + " x" + count + "  ·  +" + value + " C"),
                         b -> MinecraftClient.getInstance().setScreen(new TradeConfirmScreen(id, count, true, value)))
@@ -72,19 +71,43 @@ public final class EconomyScreen extends Screen {
             if (row == 0) addDrawableChild(ButtonWidget.builder(Text.literal("Không có vật phẩm được định giá"), b -> {})
                     .dimensions(left, top + 35, 300, 20).build());
         } else {
+            addCategory(left, top, "Tất cả", "shop");
+            addCategory(left + 102, top, "Khối", "shop_blocks");
+            addCategory(left + 204, top, "Quặng & hiếm", "shop_ores");
+            String[] ids = itemsForCategory();
             int row = 0;
-            for (String id : SHOP_ITEMS) {
+            for (String id : ids) {
+                if (row >= 7) break;
                 Item item = Registries.ITEM.get(Identifier.of("minecraft", id));
                 int price = PriceCatalog.buyPrice(item);
                 if (price <= 0) continue;
-                addDrawableChild(ButtonWidget.builder(Text.literal(item.getName().getString() + "  ·  " + price + " C"),
-                        b -> client.setScreen(new TradeConfirmScreen("minecraft:" + id, 1, false, price)))
-                        .dimensions(left, top + 28 + row * 22, 300, 20).build());
+                int y = top + 28 + row * 22;
+                int[] quantities = {1, 16, 64};
+                for (int q = 0; q < quantities.length; q++) {
+                    int count = quantities[q];
+                    int total = price * count;
+                    String label = (q == 0 ? item.getName().getString() + " x1" : "x" + count) + " · " + total + "C";
+                    addDrawableChild(ButtonWidget.builder(Text.literal(label),
+                            b -> MinecraftClient.getInstance().setScreen(new TradeConfirmScreen("minecraft:" + id, count, false, total)))
+                            .dimensions(left + q * 102, y, 98, 20).build());
+                }
                 row++;
             }
         }
         addDrawableChild(ButtonWidget.builder(Text.literal("Đóng"), b -> close())
                 .dimensions(left, top + 190, 300, 20).build());
+    }
+
+    private void addCategory(int x, int y, String label, String target) {
+        addDrawableChild(ButtonWidget.builder(Text.literal(label),
+                b -> MinecraftClient.getInstance().setScreen(new EconomyScreen(target, balance)))
+                .dimensions(x, y, 98, 20).build());
+    }
+
+    private String[] itemsForCategory() {
+        if (menu.equals("shop_blocks")) return new String[]{"stone", "cobblestone", "dirt", "sand", "gravel", "chest", "shulker_box"};
+        if (menu.equals("shop_ores")) return new String[]{"coal", "iron_ingot", "gold_ingot", "diamond", "emerald", "ancient_debris", "netherite_ingot"};
+        return new String[]{"stone", "coal", "iron_ingot", "gold_ingot", "diamond", "emerald", "ancient_debris"};
     }
 
     @Override public void render(DrawContext context, int mouseX, int mouseY, float delta) {
