@@ -43,7 +43,7 @@ public final class EconomyScreen extends Screen {
         this.menu = menu;
         this.balance = balance;
         this.page = Math.max(0, page);
-        if (menu.equals("sell") && MinecraftClient.getInstance().player != null) {
+        if (menu.startsWith("sell") && MinecraftClient.getInstance().player != null) {
             for (ItemStack stack : MinecraftClient.getInstance().player.getInventory().getMainStacks()) {
                 if (!stack.isEmpty() && PriceCatalog.sellPrice(stack.getItem()) > 0) {
                     String id = Registries.ITEM.getId(stack.getItem()).toString();
@@ -87,9 +87,9 @@ public final class EconomyScreen extends Screen {
         gridX = panelX + (panelW - COLS * SLOT) / 2;
         gridY = panelY + 48;
 
-        visibleShopItems = menu.equals("sell") ? filteredSellItems() : filteredItems();
+        visibleShopItems = menu.startsWith("sell") ? filteredSellItems() : filteredItems();
         int buttonY = panelY + 20;
-        if (menu.equals("sell")) {
+        if (menu.startsWith("sell")) {
             addTab(panelX + 8, buttonY, "Túi đồ", "sell", 62);
             addTab(panelX + 73, buttonY, "Khối", "sell_blocks", 52);
             addTab(panelX + 128, buttonY, "Vật phẩm", "sell_items", 70);
@@ -174,11 +174,10 @@ public final class EconomyScreen extends Screen {
     @Override public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         renderBackground(context, mouseX, mouseY, delta);
         {
-            visibleShopItems = menu.equals("sell") ? filteredSellItems() : filteredItems();
-            visibleShopItems = filteredItems();
+            visibleShopItems = menu.startsWith("sell") ? filteredSellItems() : filteredItems();
             context.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xF0101218);
             context.fill(panelX, panelY, panelX + panelW, panelY + 3, 0xFFFFC857);
-            context.drawCenteredTextWithShadow(textRenderer, Text.literal("VNG BUY  •  " + (menu.equals("sell") ? "/sell" : "/shop") + " (" + (page + 1) + "/" + Math.max(1, (visibleShopItems.size() + COLS * ROWS - 1) / (COLS * ROWS)) + ")"),
+            context.drawCenteredTextWithShadow(textRenderer, Text.literal("VNG BUY  •  " + (menu.startsWith("sell") ? "/sell" : "/shop") + " (" + (page + 1) + "/" + Math.max(1, (visibleShopItems.size() + COLS * ROWS - 1) / (COLS * ROWS)) + ")"),
                     width / 2, panelY + 7, 0xFFFFD36A);
             context.drawTextWithShadow(textRenderer, Text.literal("Số dư: " + format(balance) + " VND"), panelX + 10, panelY + 39, 0xFF62D69B);
 
@@ -196,7 +195,7 @@ public final class EconomyScreen extends Screen {
                             : new ItemStack(item), sx + 1, sy + 1);
                     if (mouseX >= sx && mouseX < sx + SLOT && mouseY >= sy && mouseY < sy + SLOT) {
                         context.fill(sx, sy, sx + SLOT, sy + SLOT, 0x66FFFFFF);
-                        String tooltip = item.getName().getString() + "  •  " + (menu.equals("sell")
+                        String tooltip = item.getName().getString() + "  •  " + (menu.startsWith("sell")
                                 ? "+" + format(calculateSellValue(item, sellable.getOrDefault(visibleShopItems.get(index), 0)))
                                 : format(PriceCatalog.buyPrice(item))) + " VND";
                         context.drawTooltip(textRenderer, Text.literal(tooltip), mouseX, mouseY);
@@ -217,7 +216,7 @@ public final class EconomyScreen extends Screen {
             for (int slot = 0; slot < 27; slot++) drawSlot(context, gridX + (slot % 9) * SLOT, invGridY + (slot / 9) * SLOT);
             int hotbarY = invGridY + 3 * SLOT + 3;
             for (int slot = 0; slot < 9; slot++) drawSlot(context, gridX + slot * SLOT, hotbarY);
-            context.drawTextWithShadow(textRenderer, Text.literal(menu.equals("sell") ? "Chọn vật phẩm trong túi để bán" : "Tìm kiếm bằng biển báo  •  Chọn vật phẩm để mua"), panelX + 9, panelY + 213, 0xFFB9C0C9);
+            context.drawTextWithShadow(textRenderer, Text.literal(menu.startsWith("sell") ? "Chọn vật phẩm trong túi để bán" : "Tìm kiếm bằng biển báo  •  Chọn vật phẩm để mua"), panelX + 9, panelY + 213, 0xFFB9C0C9);
         }
         super.render(context, mouseX, mouseY, delta);
     }
@@ -247,7 +246,7 @@ public final class EconomyScreen extends Screen {
                 int sx = gridX + (slot % COLS) * SLOT, sy = gridY + (slot / COLS) * SLOT;
                 if (mx >= sx && mx < sx + SLOT && my >= sy && my < sy + SLOT) {
                     Item item = Registries.ITEM.get(Identifier.of(visibleShopItems.get(index)));
-                    if (menu.equals("sell")) {
+                    if (menu.startsWith("sell")) {
                         int count = sellable.getOrDefault(visibleShopItems.get(index), 0);
                         int value = calculateSellValue(item, count);
                         MinecraftClient.getInstance().setScreen(new TradeConfirmScreen(visibleShopItems.get(index), count, true, value));
