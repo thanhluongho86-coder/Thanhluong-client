@@ -32,8 +32,7 @@ public final class EconomyScreen extends Screen {
         this.balance = balance;
         this.page = Math.max(0, page);
         if (menu.equals("sell") && MinecraftClient.getInstance().player != null) {
-            for (var slot : MinecraftClient.getInstance().player.currentScreenHandler.slots) {
-                ItemStack stack = slot.getStack();
+            for (ItemStack stack : MinecraftClient.getInstance().player.getInventory().getMainStacks()) {
                 if (!stack.isEmpty() && PriceCatalog.sellPrice(stack.getItem()) > 0) {
                     String id = Registries.ITEM.getId(stack.getItem()).toString();
                     sellable.merge(id, stack.getCount(), Integer::sum);
@@ -55,9 +54,8 @@ public final class EconomyScreen extends Screen {
         if (client.player == null) return 0;
         int remaining = wanted;
         long total = 0L;
-        for (var slot : client.player.currentScreenHandler.slots) {
+        for (ItemStack stack : client.player.getInventory().getMainStacks()) {
             if (remaining <= 0) break;
-            ItemStack stack = slot.getStack();
             if (!stack.isEmpty() && stack.isOf(item)) {
                 int take = Math.min(remaining, stack.getCount());
                 ItemStack portion = stack.copy();
