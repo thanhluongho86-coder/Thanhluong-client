@@ -39,7 +39,7 @@ public final class EconomyScreen extends Screen {
     public EconomyScreen(String menu, long balance) { this(menu, balance, 0); }
 
     private EconomyScreen(String menu, long balance, int page) {
-        super(Text.literal(menu.equals("sell") ? "VNG BUY - Chợ bán vật phẩm" : "VNG BUY - Cửa hàng"));
+        super(Text.literal(menu.startsWith("sell") ? "VNG BUY - Chợ bán vật phẩm" : "VNG BUY - Cửa hàng"));
         this.menu = menu;
         this.balance = balance;
         this.page = Math.max(0, page);
@@ -125,7 +125,7 @@ public final class EconomyScreen extends Screen {
     }
 
     private void changePage(int delta) {
-        List<String> current = filteredItems();
+        List<String> current = menu.startsWith("sell") ? filteredSellItems() : filteredItems();
         int maxPage = Math.max(0, (current.size() - 1) / (COLS * ROWS));
         int next = Math.max(0, Math.min(maxPage, page + delta));
         MinecraftClient.getInstance().setScreen(new EconomyScreen(menu, balance, next));
@@ -191,7 +191,9 @@ public final class EconomyScreen extends Screen {
                 int index = start + slot;
                 if (index < end && slot != 35) {
                     Item item = Registries.ITEM.get(Identifier.of(visibleShopItems.get(index)));
-                    context.drawItem(new ItemStack(item), sx + 1, sy + 1);
+                    context.drawItem(menu.startsWith("sell")
+                            ? new ItemStack(item, Math.max(1, sellable.getOrDefault(visibleShopItems.get(index), 1)))
+                            : new ItemStack(item), sx + 1, sy + 1);
                     if (mouseX >= sx && mouseX < sx + SLOT && mouseY >= sy && mouseY < sy + SLOT) {
                         context.fill(sx, sy, sx + SLOT, sy + SLOT, 0x66FFFFFF);
                         String tooltip = item.getName().getString() + "  •  " + (menu.equals("sell")
