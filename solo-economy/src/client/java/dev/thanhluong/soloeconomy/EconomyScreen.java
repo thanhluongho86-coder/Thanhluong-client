@@ -42,6 +42,14 @@ public final class EconomyScreen extends Screen {
         }
     }
 
+    private int totalSellValue() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null) return 0;
+        long total = 0L;
+        for (ItemStack stack : client.player.getInventory().getMainStacks()) total += PriceCatalog.sellValue(stack);
+        return (int)Math.min(Integer.MAX_VALUE, total);
+    }
+
     private int calculateSellValue(Item item, int wanted) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null) return 0;
@@ -64,16 +72,19 @@ public final class EconomyScreen extends Screen {
     @Override protected void init() {
         int left = width / 2 - 150, top = height / 2 - 90;
         if (menu.equals("sell")) {
+            addDrawableChild(ButtonWidget.builder(Text.literal("BÁN TẤT CẢ VẬT PHẨM"),
+                    b -> MinecraftClient.getInstance().setScreen(new TradeConfirmScreen("*", 1, true, totalSellValue())))
+                    .dimensions(left, top + 26, 300, 22).build());
             int row = 0;
             for (Map.Entry<String, Integer> entry : sellable.entrySet()) {
-                if (row >= 7) break;
+                if (row >= 6) break;
                 String id = entry.getKey();
                 Item item = Registries.ITEM.get(Identifier.of(id));
-                int count = Math.min(64, entry.getValue());
+                int count = entry.getValue();
                 int value = calculateSellValue(item, count);
                 addDrawableChild(ButtonWidget.builder(Text.literal(item.getName().getString() + " x" + count + "  ·  +" + value + " C"),
                         b -> MinecraftClient.getInstance().setScreen(new TradeConfirmScreen(id, count, true, value)))
-                        .dimensions(left, top + 28 + row * 22, 300, 20).build());
+                        .dimensions(left, top + 52 + row * 22, 300, 20).build());
                 row++;
             }
             if (row == 0) addDrawableChild(ButtonWidget.builder(Text.literal("Không có vật phẩm được định giá"), b -> {})
