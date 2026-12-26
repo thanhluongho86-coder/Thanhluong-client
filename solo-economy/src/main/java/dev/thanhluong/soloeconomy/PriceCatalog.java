@@ -37,9 +37,22 @@ public final class PriceCatalog {
             "elytra","dragon_head","dragon_egg","beacon","conduit","heavy_core","mace"
     );
     private static final Set<String> LEGENDARY = Set.of("elytra","dragon_egg","nether_star");
+    // Creative/admin-only or otherwise unobtainable in normal survival gameplay.
+    private static final Set<String> UNOBTAINABLE = Set.of(
+            "barrier", "bedrock", "command_block", "chain_command_block", "repeating_command_block",
+            "command_block_minecart", "structure_block", "structure_void", "jigsaw", "light",
+            "spawner", "trial_spawner", "vault", "end_portal_frame", "end_gateway",
+            "knowledge_book", "debug_stick", "reinforced_deepslate", "petrified_oak_slab"
+    );
+
+    public static boolean isTradeable(Item item) {
+        if (item == null || item == Items.AIR) return false;
+        String id = Registries.ITEM.getId(item).getPath();
+        return !id.endsWith("_spawn_egg") && !UNOBTAINABLE.contains(id);
+    }
 
     private static int baseSellPrice(Item item) {
-        if (item == null || item == Items.AIR) return 0;
+        if (!isTradeable(item)) return 0;
         String id = Registries.ITEM.getId(item).getPath();
         if (LEGENDARY.contains(id)) {
             if (id.equals("elytra")) return 750;
