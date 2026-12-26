@@ -22,6 +22,7 @@ public final class SoloEconomy implements ModInitializer {
     public static final String MOD_ID = "solo_economy";
     public static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(MOD_ID);
     private static EconomyData economy;
+    private static int hudSyncTicks;
 
     private static MinecraftServer serverOf(ServerPlayerEntity player) {
         return ((ServerWorld) player.getEntityWorld()).getServer();
@@ -33,6 +34,7 @@ public final class SoloEconomy implements ModInitializer {
 
     @Override public void onInitialize() {
         PayloadTypeRegistry.playS2C().register(MenuPayload.ID, MenuPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(HudPayload.ID, HudPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(TradePayload.ID, TradePayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(TradePayload.ID, (payload, context) -> {
             ServerPlayerEntity player = context.player();
@@ -104,8 +106,14 @@ public final class SoloEconomy implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> { if (economy != null) economy.save(server); });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (economy == null || !server.isSingleplayer()) return;
+            hudSyncTicks++;
             for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
                 if (!player.getEntityWorld().isDebugWorld()) economy.addPlayTick(player.getUuid());
+                if (hudSyncTicks % 20 == 0) {
+                    ServerPlayNetworking.send(player, new HudPayload(
+                            economy.balance(player.getUuid()), economy.playTicks(player.getUuid()),
+                            server.getPlayerManager().getPlayerList().size()));
+                }
             }
         });
         PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) -> {
