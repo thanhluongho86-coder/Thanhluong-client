@@ -98,7 +98,7 @@ public final class EconomyScreen extends Screen {
                     int total = price * count;
                     String label = (q == 0 ? item.getName().getString() + " x1" : "x" + count) + " · " + total + "C";
                     addDrawableChild(ButtonWidget.builder(Text.literal(label),
-                            b -> MinecraftClient.getInstance().setScreen(new TradeConfirmScreen("minecraft:" + id, count, false, total)))
+                            b -> MinecraftClient.getInstance().setScreen(new TradeConfirmScreen(id, count, false, total)))
                             .dimensions(left + q * 102, y, 98, 20).build());
                 }
                 row++;
