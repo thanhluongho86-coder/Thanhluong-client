@@ -186,7 +186,7 @@ public final class EconomyScreen extends Screen {
                 int sx = gridX + col * SLOT, sy = gridY + row * SLOT;
                 drawSlot(context, sx, sy);
                 int index = start + slot;
-                if (index < end) {
+                if (index < end && slot != 35) {
                     Item item = Registries.ITEM.get(Identifier.of(visibleShopItems.get(index)));
                     context.drawItem(new ItemStack(item), sx + 1, sy + 1);
                     if (mouseX >= sx && mouseX < sx + SLOT && mouseY >= sy && mouseY < sy + SLOT) {
@@ -201,7 +201,7 @@ public final class EconomyScreen extends Screen {
             // Sign-shaped search control, like the reference inventory menu.
             context.drawItem(new ItemStack(Items.OAK_SIGN), searchX + 1, searchY + 1);
             if (mouseX >= searchX && mouseX < searchX + SLOT && mouseY >= searchY && mouseY < searchY + SLOT) {
-                context.drawTooltip(textRenderer, List.of(Text.literal("TÌM KIẾM"), Text.literal("Bấm để tìm kiếm"), Text.literal("Hoặc dùng /shop search")), mouseX, mouseY);
+                context.drawTooltip(textRenderer, List.of(Text.literal("TÌM KIẾM"), Text.literal("Bấm để tìm kiếm"), Text.literal("Tìm theo tên hoặc ID vật phẩm")), mouseX, mouseY);
             }
 
             int invY = gridY + ROWS * SLOT + 7;
@@ -246,10 +246,6 @@ public final class EconomyScreen extends Screen {
             }
         }
         return super.mouseClicked(click, doubleClick);
-    }
-
-    @Override public boolean keyPressed(net.minecraft.client.gui input, int keyCode, int scanCode, int modifiers) {
-        return super.keyPressed(input, keyCode, scanCode, modifiers);
     }
 
     @Override public boolean shouldPause() { return false; }
