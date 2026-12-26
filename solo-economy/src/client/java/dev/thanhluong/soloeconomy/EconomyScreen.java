@@ -173,16 +173,12 @@ public final class EconomyScreen extends Screen {
 
     @Override public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         renderBackground(context, mouseX, mouseY, delta);
-        if (menu.equals("sell")) {
-            context.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xF0101218);
-            context.fill(panelX, panelY, panelX + panelW, panelY + 3, 0xFFFFC857);
-            context.drawCenteredTextWithShadow(textRenderer, title, width / 2, panelY + 9, 0xFFFFD36A);
-            context.drawCenteredTextWithShadow(textRenderer, Text.literal("Số dư: " + format(balance) + " VND"), width / 2, panelY + 29, 0xFF62D69B);
-        } else {
+        {
+            visibleShopItems = menu.equals("sell") ? filteredSellItems() : filteredItems();
             visibleShopItems = filteredItems();
             context.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xF0101218);
             context.fill(panelX, panelY, panelX + panelW, panelY + 3, 0xFFFFC857);
-            context.drawCenteredTextWithShadow(textRenderer, Text.literal("VNG BUY  •  /shop (" + (page + 1) + "/" + Math.max(1, (visibleShopItems.size() + COLS * ROWS - 1) / (COLS * ROWS)) + ")"),
+            context.drawCenteredTextWithShadow(textRenderer, Text.literal("VNG BUY  •  " + (menu.equals("sell") ? "/sell" : "/shop") + " (" + (page + 1) + "/" + Math.max(1, (visibleShopItems.size() + COLS * ROWS - 1) / (COLS * ROWS)) + ")"),
                     width / 2, panelY + 7, 0xFFFFD36A);
             context.drawTextWithShadow(textRenderer, Text.literal("Số dư: " + format(balance) + " VND"), panelX + 10, panelY + 39, 0xFF62D69B);
 
@@ -198,7 +194,9 @@ public final class EconomyScreen extends Screen {
                     context.drawItem(new ItemStack(item), sx + 1, sy + 1);
                     if (mouseX >= sx && mouseX < sx + SLOT && mouseY >= sy && mouseY < sy + SLOT) {
                         context.fill(sx, sy, sx + SLOT, sy + SLOT, 0x66FFFFFF);
-                        String tooltip = item.getName().getString() + "  •  " + format(PriceCatalog.buyPrice(item)) + " VND";
+                        String tooltip = item.getName().getString() + "  •  " + (menu.equals("sell")
+                                ? "+" + format(calculateSellValue(item, sellable.getOrDefault(visibleShopItems.get(index), 0)))
+                                : format(PriceCatalog.buyPrice(item))) + " VND";
                         context.drawTooltip(textRenderer, Text.literal(tooltip), mouseX, mouseY);
                     }
                 }
@@ -217,7 +215,7 @@ public final class EconomyScreen extends Screen {
             for (int slot = 0; slot < 27; slot++) drawSlot(context, gridX + (slot % 9) * SLOT, invGridY + (slot / 9) * SLOT);
             int hotbarY = invGridY + 3 * SLOT + 3;
             for (int slot = 0; slot < 9; slot++) drawSlot(context, gridX + slot * SLOT, hotbarY);
-            context.drawTextWithShadow(textRenderer, Text.literal("Tìm kiếm bằng biển báo  •  Chọn vật phẩm để mua"), panelX + 9, panelY + 213, 0xFFB9C0C9);
+            context.drawTextWithShadow(textRenderer, Text.literal(menu.equals("sell") ? "Chọn vật phẩm trong túi để bán" : "Tìm kiếm bằng biển báo  •  Chọn vật phẩm để mua"), panelX + 9, panelY + 213, 0xFFB9C0C9);
         }
         super.render(context, mouseX, mouseY, delta);
     }
@@ -232,7 +230,7 @@ public final class EconomyScreen extends Screen {
     @Override public boolean mouseClicked(Click click, boolean doubleClick) {
         double mx = click.x(), my = click.y();
         int button = click.button();
-        if (!menu.equals("sell") && button == 0) {
+        if (button == 0) {
             int searchX = gridX + 8 * SLOT, searchY = gridY + 3 * SLOT;
             if (mx >= searchX && mx < searchX + SLOT && my >= searchY && my < searchY + SLOT) {
                 searchOpen = !searchOpen;
@@ -247,7 +245,13 @@ public final class EconomyScreen extends Screen {
                 int sx = gridX + (slot % COLS) * SLOT, sy = gridY + (slot / COLS) * SLOT;
                 if (mx >= sx && mx < sx + SLOT && my >= sy && my < sy + SLOT) {
                     Item item = Registries.ITEM.get(Identifier.of(visibleShopItems.get(index)));
-                    MinecraftClient.getInstance().setScreen(new TradeConfirmScreen(visibleShopItems.get(index), 1, false, PriceCatalog.buyPrice(item)));
+                    if (menu.equals("sell")) {
+                        int count = sellable.getOrDefault(visibleShopItems.get(index), 0);
+                        int value = calculateSellValue(item, count);
+                        MinecraftClient.getInstance().setScreen(new TradeConfirmScreen(visibleShopItems.get(index), count, true, value));
+                    } else {
+                        MinecraftClient.getInstance().setScreen(new TradeConfirmScreen(visibleShopItems.get(index), 1, false, PriceCatalog.buyPrice(item)));
+                    }
                     return true;
                 }
             }
