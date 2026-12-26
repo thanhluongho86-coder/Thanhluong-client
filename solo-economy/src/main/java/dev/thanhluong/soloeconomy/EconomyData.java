@@ -22,6 +22,7 @@ public final class EconomyData {
     private final Map<String, Long> playTicks = new HashMap<>();
     private final Set<String> welcomed = new HashSet<>();
     private final Map<String, HomeData> homes = new HashMap<>();
+    private boolean vndMigrationApplied;
 
     public static final class HomeData {
         public String dimension;
@@ -36,7 +37,7 @@ public final class EconomyData {
     public void setHome(UUID id, HomeData home) { homes.put(id.toString(), home); }
     public boolean removeHome(UUID id) { return homes.remove(id.toString()) != null; }
 
-    public long balance(UUID id) { return balances.getOrDefault(id.toString(), 500L); }
+    public long balance(UUID id) { return balances.getOrDefault(id.toString(), 500_000L); }
     public void setBalance(UUID id, long value) { balances.put(id.toString(), Math.max(0L, value)); }
     public boolean charge(UUID id, long amount) {
         if (amount < 0 || balance(id) < amount) return false;
@@ -55,12 +56,20 @@ public final class EconomyData {
         if (Files.exists(file)) {
             try {
                 EconomyData loaded = GSON.fromJson(Files.readString(file), EconomyData.class);
-                if (loaded != null) return loaded;
+                if (loaded != null) {
+                    if (!loaded.vndMigrationApplied) {
+                        loaded.balances.replaceAll((id, oldValue) -> oldValue > Long.MAX_VALUE / 1000L ? Long.MAX_VALUE : oldValue * 1000L);
+                        loaded.vndMigrationApplied = true;
+                    }
+                    return loaded;
+                }
             } catch (Exception e) {
                 SoloEconomy.LOGGER.error("Could not load Solo Economy data; starting with defaults.", e);
             }
         }
-        return new EconomyData();
+        EconomyData fresh = new EconomyData();
+        fresh.vndMigrationApplied = true;
+        return fresh;
     }
 
     public void save(MinecraftServer server) {
