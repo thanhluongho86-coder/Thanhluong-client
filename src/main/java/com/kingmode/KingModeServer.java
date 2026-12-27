@@ -3,6 +3,9 @@ package com.kingmode;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.registry.RegistryOps;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.api.ModInitializer;
@@ -65,9 +68,10 @@ public final class KingModeServer implements ModInitializer {
         java.math.BigInteger price;
         String sellerUuid;
         String sellerName;
-        AuctionListing(String id, String itemId, int count, java.math.BigInteger price, String sellerUuid, String sellerName) {
+        String itemData;
+        AuctionListing(String id, String itemId, int count, java.math.BigInteger price, String sellerUuid, String sellerName, String itemData) {
             this.id = id; this.itemId = itemId; this.count = count; this.price = price;
-            this.sellerUuid = sellerUuid; this.sellerName = sellerName;
+            this.sellerUuid = sellerUuid; this.sellerName = sellerName; this.itemData = itemData;
         }
     }
 
@@ -430,8 +434,16 @@ public final class KingModeServer implements ModInitializer {
                     Identifier itemId = Registries.ITEM.getId(held.getItem());
                     java.math.BigInteger listingPrice = parsePositiveMoney(StringArgumentType.getString(ctx, "price"));
                     if (listingPrice == null) { p.sendMessage(Text.literal("§cGiá phải là số nguyên dương.")); return 0; }
+                    String encodedStack;
+                    try {
+                        encodedStack = GSON.toJson(ItemStack.CODEC.encodeStart(
+                            RegistryOps.of(JsonOps.INSTANCE, server.getRegistryManager()), held.copy()).getOrThrow());
+                    } catch (Exception ex) {
+                        p.sendMessage(Text.literal("§cKhông thể lưu dữ liệu vật phẩm để đăng bán."));
+                        return 0;
+                    }
                     AuctionListing listing = new AuctionListing(UUID.randomUUID().toString(), itemId.toString(), held.getCount(),
-                        listingPrice, p.getUuidAsString(), p.getName().getString());
+                        listingPrice, p.getUuidAsString(), p.getName().getString(), encodedStack);
                     AUCTION_LISTINGS.add(listing);
                     if (!saveMarket()) {
                         AUCTION_LISTINGS.remove(listing);
@@ -468,20 +480,52 @@ public final class KingModeServer implements ModInitializer {
                         if (item == null || item == net.minecraft.item.Items.AIR || listing.count < 1 || listing.count > item.getMaxCount()) {
                             buyer.sendMessage(Text.literal("§cVật phẩm trong tin đăng không hợp lệ; hãy báo quản trị viên.")); return 0;
                         }
-                        ItemStack purchased = new ItemStack(item, listing.count);
-                        if (!canFit(buyer, item, listing.count)) { buyer.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền.")); return 0; }
+                        ItemStack purchased;
+                        try {
+                            purchased = listing.itemData == null || listing.itemData.isBlank()
+                                ? new ItemStack(item, listing.count)
+                                : ItemStack.CODEC.parse(RegistryOps.of(JsonOps.INSTANCE, server.getRegistryManager()),
+                                    JsonParser.parseString(listing.itemData)).getOrThrow();
+                        } catch (Exception ex) {
+                            buyer.sendMessage(Text.literal("§cDữ liệu vật phẩm trong tin đăng bị lỗi; hãy báo quản trị viên."));
+                            return 0;
+                        }
+                        if (purchased.isEmpty() || purchased.getCount() != listing.count) {
+                            buyer.sendMessage(Text.literal("§cDữ liệu vật phẩm trong tin đăng không hợp lệ."));
+                            return 0;
+                        }
+                        if (!canFit(buyer, purchased.getItem(), listing.count)) { buyer.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền.")); return 0; }
                         if (buyerAccount.money.compareTo(listing.price) < 0) return 0;
                         Account sellerAccount;
                         try { sellerAccount = ACCOUNTS.computeIfAbsent(UUID.fromString(listing.sellerUuid), ignored -> new Account()); }
                         catch (IllegalArgumentException ex) { buyer.sendMessage(Text.literal("§cKhông xác định được người bán.")); return 0; }
                         
+                        ItemStack rollbackStack = purchased.copy();
                         if (!buyer.getInventory().insertStack(purchased) || !purchased.isEmpty()) {
                             buyer.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền.")); return 0;
                         }
+                        java.math.BigInteger oldBuyerMoney = buyerAccount.money;
+                        java.math.BigInteger oldSellerMoney = sellerAccount.money;
                         buyerAccount.money = buyerAccount.money.subtract(listing.price);
                         sellerAccount.money = sellerAccount.money.add(listing.price);
                         AUCTION_LISTINGS.remove(listing);
-                        save(); saveMarket();
+                        if (!saveMarket() || !save()) {
+                            buyerAccount.money = oldBuyerMoney;
+                            sellerAccount.money = oldSellerMoney;
+                            AUCTION_LISTINGS.add(listing);
+                            int remaining = rollbackStack.getCount();
+                            for (int slot = 0; slot < buyer.getInventory().size() && remaining > 0; slot++) {
+                                ItemStack stack = buyer.getInventory().getStack(slot);
+                                if (!stack.isEmpty() && ItemStack.areItemsAndComponentsEqual(stack, rollbackStack)) {
+                                    int take = Math.min(remaining, stack.getCount());
+                                    stack.decrement(take);
+                                    remaining -= take;
+                                }
+                            }
+                            saveMarket(); save();
+                            buyer.sendMessage(Text.literal("§cGiao dịch không lưu được. Đã hoàn tác; hãy thử lại."));
+                            return 0;
+                        }
                         buyer.sendMessage(Text.literal("§aĐã mua thành công với giá " + format(listing.price) + " VND."));
                         ServerPlayerEntity seller = server.getPlayerManager().getPlayer(UUID.fromString(listing.sellerUuid));
                         if (seller != null) seller.sendMessage(Text.literal("§aMón đồ của bạn đã được bán. Bạn nhận " + format(listing.price) + " VND."));
@@ -777,8 +821,8 @@ public final class KingModeServer implements ModInitializer {
             }
         } catch (Exception e) { System.err.println("[KingMode] Could not load data: " + e.getMessage()); }
     }
-    private static synchronized void save() {
-        if (server == null) return;
+    private static synchronized boolean save() {
+        if (server == null) return false;
         try {
             Map<String, Account> out = new ConcurrentHashMap<>();
             ACCOUNTS.forEach((id, a) -> out.put(id.toString(), a));
@@ -788,6 +832,7 @@ public final class KingModeServer implements ModInitializer {
             Files.writeString(temp, GSON.toJson(out));
             try { Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE); }
             catch (java.nio.file.AtomicMoveNotSupportedException ex) { Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
-        } catch (Exception e) { System.err.println("[KingMode] Could not save data: " + e.getMessage()); }
+            return true;
+        } catch (Exception e) { System.err.println("[KingMode] Could not save data: " + e.getMessage()); return false; }
     }
 }
