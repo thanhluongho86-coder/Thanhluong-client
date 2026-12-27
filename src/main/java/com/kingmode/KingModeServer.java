@@ -62,6 +62,7 @@ public final class KingModeServer implements ModInitializer {
     private static final Map<UUID, TeleportRequest> TPA_REQUESTS = new ConcurrentHashMap<>();
     private static final Map<UUID, PendingHomeTeleport> HOME_TELEPORTS = new ConcurrentHashMap<>();
     private static final List<AuctionListing> AUCTION_LISTINGS = new ArrayList<>();
+    private static final List<BuyOrder> BUY_ORDERS = new ArrayList<>();
     private static final Map<String, java.math.BigInteger> SELL_PRICES = new ConcurrentHashMap<>();
     private static final Map<String, java.math.BigInteger> SHOP_PRICES = new ConcurrentHashMap<>();
     private static final Map<UUID, Scoreboard> PLAYER_SCOREBOARDS = new ConcurrentHashMap<>();
@@ -102,6 +103,16 @@ public final class KingModeServer implements ModInitializer {
         AuctionListing(String id, String itemId, int count, java.math.BigInteger price, String sellerUuid, String sellerName, String itemData) {
             this.id = id; this.itemId = itemId; this.count = count; this.price = price;
             this.sellerUuid = sellerUuid; this.sellerName = sellerName; this.itemData = itemData;
+        }
+    }
+
+    private static final class BuyOrder {
+        String id, itemId, buyerUuid, buyerName;
+        int remaining;
+        java.math.BigInteger unitPrice;
+        BuyOrder(String id, String itemId, int remaining, java.math.BigInteger unitPrice, String buyerUuid, String buyerName) {
+            this.id=id; this.itemId=itemId; this.remaining=remaining; this.unitPrice=unitPrice;
+            this.buyerUuid=buyerUuid; this.buyerName=buyerName;
         }
     }
 
@@ -238,7 +249,13 @@ public final class KingModeServer implements ModInitializer {
                 else if (title.contains("EVENT")) openEventShopMenu(player);
                 else openAuctionMenu(player);
             } else if (slot == 22) {
-                runPlayerCommand(player, title.equals("§6AH") ? commandBase : commandBase + " " + amount);
+                if (title.equals("§6SHOP")) {
+                    buyShopItem(player, commandBase.substring("shop buy ".length()), amount);
+                } else if (title.equals("§6EVENT")) {
+                    buyEventItem(player, Long.parseLong(commandBase.substring("shop event purchase ".length())), amount);
+                } else {
+                    runPlayerCommand(player, commandBase);
+                }
             } else if (slot == 10 || slot == 11 || slot == 15 || slot == 16) {
                 openPurchaseConfirm(player, title, item, commandBase, maxQuantity, unitPrice, next);
             }
@@ -330,6 +347,31 @@ public final class KingModeServer implements ModInitializer {
                 }
                 ItemStack preview = icons.get(slot);
                 openPurchaseConfirm(player, "§6AH", preview.getItem(), "ah buy " + listing.id, 1, listing.price);
+            }
+        });
+    }
+
+    private static void openOrderMenu(ServerPlayerEntity player) {
+        List<BuyOrder> orders = new ArrayList<>(BUY_ORDERS);
+        List<ItemStack> icons = new ArrayList<>();
+        for (BuyOrder order : orders.subList(0, Math.min(53, orders.size()))) {
+            Identifier id = Identifier.tryParse(order.itemId);
+            Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
+            boolean own = order.buyerUuid.equals(player.getUuidAsString());
+            icons.add(menuIcon(item, (own ? "§a[ĐƠN CỦA BẠN] " : "§e") + order.remaining + "x " + order.itemId
+                + " §8| §a" + format(order.unitPrice) + "/món §8| §f" + order.buyerName));
+        }
+        while (icons.size() < 53) icons.add(ItemStack.EMPTY);
+        icons.add(menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a[Tạo đơn hàng]"));
+        openMenu(player, "§6§lKINGMODE §8- §fORDER", 6, icons, slot -> {
+            if (slot == 53) {
+                player.sendMessage(Text.literal("§aTạo đơn: §f/order create <item_id> <số_lượng> <giá_mỗi_món>"));
+                player.sendMessage(Text.literal("§7Ví dụ: /order create minecraft:diamond 16 5000"));
+            } else if (slot < orders.size() && slot < 53) {
+                BuyOrder order = orders.get(slot);
+                if (order.buyerUuid.equals(player.getUuidAsString()))
+                    player.sendMessage(Text.literal("§eHủy đơn của bạn: §f/order cancel " + order.id));
+                else player.sendMessage(Text.literal("§eBán vật phẩm khớp đơn: §f/order fulfill " + order.id));
             }
         });
     }
@@ -605,6 +647,82 @@ public final class KingModeServer implements ModInitializer {
                     .then(CommandManager.literal("off")
                         .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                         .executes(ctx -> { eventShopOpen = false; saveEventShopState(); ctx.getSource().sendFeedback(() -> Text.literal("§cĐã đóng shop event."), true); return 1; })));
+            dispatcher.register(CommandManager.literal("order")
+                .executes(ctx -> { openOrderMenu(ctx.getSource().getPlayerOrThrow()); return 1; })
+                .then(CommandManager.literal("create")
+                    .then(CommandManager.argument("item_id", StringArgumentType.word())
+                        .then(CommandManager.argument("quantity", LongArgumentType.longArg(1, 2304))
+                            .then(CommandManager.argument("price", StringArgumentType.word()).executes(ctx -> {
+                                ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                                Identifier identifier = Identifier.tryParse(StringArgumentType.getString(ctx, "item_id"));
+                                Item item = identifier == null ? null : Registries.ITEM.get(identifier);
+                                long quantity = LongArgumentType.getLong(ctx, "quantity");
+                                java.math.BigInteger price = parsePositiveMoney(StringArgumentType.getString(ctx, "price"));
+                                if (item == null || item == Items.AIR || price == null) {
+                                    p.sendMessage(Text.literal("§cVật phẩm hoặc giá không hợp lệ.")); return 0;
+                                }
+                                java.math.BigInteger total = price.multiply(java.math.BigInteger.valueOf(quantity));
+                                Account a = account(p);
+                                if (a.money.compareTo(total) < 0) {
+                                    p.sendMessage(Text.literal("§cKhông đủ tiền ký quỹ. Cần " + format(total) + " VND.")); return 0;
+                                }
+                                BuyOrder order = new BuyOrder(UUID.randomUUID().toString(), Registries.ITEM.getId(item).toString(),
+                                    (int)quantity, price, p.getUuidAsString(), p.getName().getString());
+                                a.money = a.money.subtract(total);
+                                BUY_ORDERS.add(order);
+                                if (!saveMarket() || !save()) {
+                                    BUY_ORDERS.remove(order); a.money = a.money.add(total); save(); saveMarket();
+                                    p.sendMessage(Text.literal("§cKhông lưu được đơn; tiền đã được hoàn lại.")); return 0;
+                                }
+                                p.sendMessage(Text.literal("§aĐã tạo đơn mua " + quantity + "x " + order.itemId
+                                    + " với giá " + format(price) + "/món. Đã ký quỹ " + format(total) + " VND."));
+                                return 1;
+                            })))))
+                .then(CommandManager.literal("cancel")
+                    .then(CommandManager.argument("id", StringArgumentType.word()).executes(ctx -> {
+                        ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                        String id = StringArgumentType.getString(ctx, "id");
+                        BuyOrder order = BUY_ORDERS.stream().filter(o -> o.id.equals(id)).findFirst().orElse(null);
+                        if (order == null || !order.buyerUuid.equals(p.getUuidAsString())) {
+                            p.sendMessage(Text.literal("§cKhông tìm thấy đơn của bạn.")); return 0;
+                        }
+                        java.math.BigInteger refund = order.unitPrice.multiply(java.math.BigInteger.valueOf(order.remaining));
+                        Account a = account(p); a.money = a.money.add(refund); BUY_ORDERS.remove(order);
+                        if (!saveMarket() || !save()) {
+                            BUY_ORDERS.add(order); a.money = a.money.subtract(refund); save(); saveMarket();
+                            p.sendMessage(Text.literal("§cHủy đơn thất bại; đã giữ nguyên đơn và số dư.")); return 0;
+                        }
+                        p.sendMessage(Text.literal("§aĐã hủy đơn. Hoàn " + format(refund) + " VND cho phần chưa khớp."));
+                        return 1;
+                    })))
+                .then(CommandManager.literal("fulfill")
+                    .then(CommandManager.argument("id", StringArgumentType.word()).executes(ctx -> {
+                        ServerPlayerEntity seller = ctx.getSource().getPlayerOrThrow();
+                        String id = StringArgumentType.getString(ctx, "id");
+                        BuyOrder order = BUY_ORDERS.stream().filter(o -> o.id.equals(id)).findFirst().orElse(null);
+                        if (order == null || order.buyerUuid.equals(seller.getUuidAsString())) {
+                            seller.sendMessage(Text.literal("§cĐơn không tồn tại hoặc bạn không thể tự khớp đơn.")); return 0;
+                        }
+                        ItemStack held = seller.getMainHandStack();
+                        if (held.isEmpty() || !Registries.ITEM.getId(held.getItem()).toString().equals(order.itemId)) {
+                            seller.sendMessage(Text.literal("§cHãy cầm đúng vật phẩm: " + order.itemId)); return 0;
+                        }
+                        int count = Math.min(held.getCount(), order.remaining);
+                        java.math.BigInteger payout = order.unitPrice.multiply(java.math.BigInteger.valueOf(count));
+                        held.decrement(count);
+                        Account a = account(seller); a.money = a.money.add(payout); order.remaining -= count;
+                        if (order.remaining == 0) BUY_ORDERS.remove(order);
+                        if (!saveMarket() || !save()) {
+                            a.money = a.money.subtract(payout); held.increment(count); order.remaining += count;
+                            if (!BUY_ORDERS.contains(order)) BUY_ORDERS.add(order);
+                            saveMarket(); save();
+                            seller.sendMessage(Text.literal("§cKhông lưu được giao dịch; đã hoàn tác.")); return 0;
+                        }
+                        seller.sendMessage(Text.literal("§aĐã giao " + count + "x " + order.itemId + ", nhận " + format(payout) + " VND."));
+                        ServerPlayerEntity buyer = server.getPlayerManager().getPlayer(UUID.fromString(order.buyerUuid));
+                        if (buyer != null) buyer.sendMessage(Text.literal("§aĐơn mua của bạn đã được khớp " + count + "x " + order.itemId + "."));
+                        return 1;
+                    }))));
             dispatcher.register(CommandManager.literal("rtp").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 net.minecraft.server.world.ServerWorld world = server.getOverworld();
@@ -1021,6 +1139,10 @@ public final class KingModeServer implements ModInitializer {
                     List<AuctionListing> loaded = GSON.fromJson(root.get("listings"), new TypeToken<List<AuctionListing>>(){}.getType());
                     AUCTION_LISTINGS.clear(); if (loaded != null) AUCTION_LISTINGS.addAll(loaded);
                 }
+                if (root.has("buyOrders")) {
+                    List<BuyOrder> loadedOrders = GSON.fromJson(root.get("buyOrders"), new TypeToken<List<BuyOrder>>(){}.getType());
+                    BUY_ORDERS.clear(); if (loadedOrders != null) BUY_ORDERS.addAll(loadedOrders);
+                }
                 if (root.has("shopPrices")) {
                     Map<String, java.math.BigInteger> loadedShopPrices = GSON.fromJson(root.get("shopPrices"), new TypeToken<Map<String, java.math.BigInteger>>(){}.getType());
                     SHOP_PRICES.clear(); if (loadedShopPrices != null) SHOP_PRICES.putAll(loadedShopPrices);
@@ -1038,6 +1160,7 @@ public final class KingModeServer implements ModInitializer {
             Path file = marketFile(); Files.createDirectories(file.getParent());
             com.google.gson.JsonObject root = new com.google.gson.JsonObject();
             root.add("listings", GSON.toJsonTree(AUCTION_LISTINGS));
+            root.add("buyOrders", GSON.toJsonTree(BUY_ORDERS));
             root.add("sellPrices", GSON.toJsonTree(SELL_PRICES));
             root.add("shopPrices", GSON.toJsonTree(SHOP_PRICES));
             Path temp = file.resolveSibling(file.getFileName().toString() + ".tmp");
@@ -1258,16 +1381,25 @@ public final class KingModeServer implements ModInitializer {
     private static java.math.BigInteger getSellUnitPrice(ItemStack stack) {
         if (stack == null || stack.isEmpty() || stack.getItem() == Items.AIR) return null;
         String id = Registries.ITEM.getId(stack.getItem()).toString();
-        java.math.BigInteger configured = SELL_PRICES.get(id);
-        if (configured != null && configured.signum() > 0) return configured;
         String key = id.toLowerCase(java.util.Locale.ROOT);
-        if (key.contains("netherite") || key.contains("elytra") || key.contains("totem") || key.contains("dragon_egg")) return java.math.BigInteger.valueOf(25_000);
-        if (key.contains("diamond") || key.contains("emerald") || key.contains("ancient_debris") || key.contains("nether_star")) return java.math.BigInteger.valueOf(5_000);
-        if (key.contains("gold") || key.contains("iron") || key.contains("amethyst") || key.contains("ender") || key.contains("shulker")) return java.math.BigInteger.valueOf(1_000);
-        if (key.contains("copper") || key.contains("redstone") || key.contains("lapis") || key.contains("quartz") || key.contains("blaze")) return java.math.BigInteger.valueOf(300);
-        if (key.contains("stone") || key.contains("wood") || key.contains("log") || key.contains("planks") || key.contains("dirt") || key.contains("sand") || key.contains("gravel")) return java.math.BigInteger.valueOf(50);
         if (key.contains("air") || key.contains("barrier") || key.contains("command_block") || key.contains("structure_void")) return null;
-        return java.math.BigInteger.valueOf(100);
+        java.math.BigInteger base = SELL_PRICES.get(id);
+        if (base == null || base.signum() <= 0) {
+            if (key.contains("netherite") || key.contains("elytra") || key.contains("totem") || key.contains("dragon_egg")) base = java.math.BigInteger.valueOf(25_000);
+            else if (key.contains("diamond") || key.contains("emerald") || key.contains("ancient_debris") || key.contains("nether_star")) base = java.math.BigInteger.valueOf(5_000);
+            else if (key.contains("gold") || key.contains("iron") || key.contains("amethyst") || key.contains("ender") || key.contains("shulker")) base = java.math.BigInteger.valueOf(1_000);
+            else if (key.contains("copper") || key.contains("redstone") || key.contains("lapis") || key.contains("quartz") || key.contains("blaze")) base = java.math.BigInteger.valueOf(300);
+            else if (key.contains("stone") || key.contains("wood") || key.contains("log") || key.contains("planks") || key.contains("dirt") || key.contains("sand") || key.contains("gravel")) base = java.math.BigInteger.valueOf(50);
+            else base = java.math.BigInteger.valueOf(100);
+        }
+        // Never let selling to the system be more profitable than buying from the shop.
+        java.math.BigInteger shopPrice = SHOP_PRICES.get(id);
+        if (shopPrice != null && shopPrice.signum() > 0) {
+            java.math.BigInteger ceiling = shopPrice.multiply(java.math.BigInteger.valueOf(40)).divide(java.math.BigInteger.valueOf(100));
+            if (ceiling.signum() < 1) ceiling = java.math.BigInteger.ONE;
+            if (base.compareTo(ceiling) > 0) base = ceiling;
+        }
+        return base;
     }
 
     private static java.math.BigInteger parsePositiveMoney(String raw) { try { java.math.BigInteger n = new java.math.BigInteger(raw); return n.signum() > 0 ? n : null; } catch (NumberFormatException ex) { return null; } }
