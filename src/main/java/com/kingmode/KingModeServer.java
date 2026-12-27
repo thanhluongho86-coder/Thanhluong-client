@@ -278,7 +278,7 @@ public final class KingModeServer implements ModInitializer {
                 Identifier id = Identifier.tryParse(entry.getKey());
                 Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
                 openPurchaseConfirm(player, "§6SHOP", item, "shop buy " + entry.getKey(),
-                    Math.max(1, Math.min(64, item.getMaxCount())), entry.getValue());
+                    2304, entry.getValue());
             }
         });
     }
@@ -306,7 +306,7 @@ public final class KingModeServer implements ModInitializer {
                 Identifier id = Identifier.tryParse(eventItem.itemId);
                 Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
                 openPurchaseConfirm(player, "§6EVENT", item, "shop event purchase " + (slot + 1),
-                    Math.max(1, Math.min(64, item.getMaxCount())), eventItem.price);
+                    2304, eventItem.price);
             }
         });
     }
@@ -1195,8 +1195,10 @@ public final class KingModeServer implements ModInitializer {
             Map.entry("minecraft:cooked_chicken", java.math.BigInteger.valueOf(8_000)),
             Map.entry("minecraft:cooked_beef", java.math.BigInteger.valueOf(10_000)),
             Map.entry("minecraft:golden_carrot", java.math.BigInteger.valueOf(25_000)),
-            Map.entry("minecraft:golden_apple", java.math.BigInteger.valueOf(2_500)),
+            Map.entry("minecraft:golden_apple", java.math.BigInteger.valueOf(1_500)),
+            Map.entry("minecraft:end_crystal", java.math.BigInteger.valueOf(25_000)),
             // GEAR
+            Map.entry("minecraft:golden_apple", java.math.BigInteger.valueOf(2_500)),
             Map.entry("minecraft:obsidian", java.math.BigInteger.valueOf(10_000)),
             Map.entry("minecraft:nether_star", java.math.BigInteger.valueOf(3_500)),
             Map.entry("minecraft:crying_obsidian", java.math.BigInteger.valueOf(15_000)),
@@ -1276,6 +1278,7 @@ public final class KingModeServer implements ModInitializer {
 
     private static String shopCategory(String id) {
         String key = id.toLowerCase(java.util.Locale.ROOT);
+        if (key.contains("end_crystal")) return "GEAR";
         if (key.contains("shard")) return "SHARD";
         if (key.contains("nether") || key.contains("blaze") || key.contains("quartz") || key.contains("ancient_debris") || key.contains("crimson") || key.contains("warped") || key.contains("ghast")) return "NETHER";
         if (key.contains("end") || key.contains("ender") || key.contains("shulker") || key.contains("chorus") || key.contains("dragon")) return "END";
@@ -1288,8 +1291,7 @@ public final class KingModeServer implements ModInitializer {
         Item item = identifier == null ? null : Registries.ITEM.get(identifier);
         String canonicalId = item == null || item == Items.AIR ? null : Registries.ITEM.getId(item).toString();
         java.math.BigInteger unitPrice = canonicalId == null ? null : SHOP_PRICES.get(canonicalId);
-        if (item == null || item == net.minecraft.item.Items.AIR || unitPrice == null || quantity < 1 || quantity > 64
-                || quantity > item.getMaxCount()) {
+        if (item == null || item == net.minecraft.item.Items.AIR || unitPrice == null || quantity < 1 || quantity > 2304) {
             player.sendMessage(Text.literal("§cVật phẩm không có trong shop hoặc số lượng không hợp lệ."));
             return 0;
         }
@@ -1321,7 +1323,7 @@ public final class KingModeServer implements ModInitializer {
         EventItem entry = EVENT_ITEMS.get(i);
         Identifier id = Identifier.tryParse(entry.itemId);
         Item item = id == null ? null : Registries.ITEM.get(id);
-        if (item == null || item == net.minecraft.item.Items.AIR || quantity < 1 || quantity > item.getMaxCount()) {
+        if (item == null || item == net.minecraft.item.Items.AIR || quantity < 1 || quantity > 2304) {
             player.sendMessage(Text.literal("§cVật phẩm hoặc số lượng không hợp lệ."));
             return 0;
         }
