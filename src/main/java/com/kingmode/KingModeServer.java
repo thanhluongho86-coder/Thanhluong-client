@@ -8,6 +8,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
@@ -37,6 +38,13 @@ public final class KingModeServer implements ModInitializer {
     private static final List<EventItem> EVENT_ITEMS = new ArrayList<>();
     private static boolean eventShopOpen = true;
     private static final String EVENT_SHOP_OWNER = "MEO_NE208";
+    private static final Map<UUID, TeleportRequest> TPA_REQUESTS = new ConcurrentHashMap<>();
+
+    private static final class TeleportRequest {
+        final UUID requester;
+        final long expiresAt;
+        TeleportRequest(UUID requester) { this.requester = requester; this.expiresAt = System.currentTimeMillis() + 60_000L; }
+    }
 
     private static final class EventItem {
         String itemId;
@@ -63,7 +71,8 @@ public final class KingModeServer implements ModInitializer {
     @Override
     public void onInitialize() {
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); });
-        ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); });
+        ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); TPA_REQUESTS.clear(); });
+        ServerTickEvents.END_SERVER_TICK.register(s -> TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis()));
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
             account(newPlayer).deaths++;
             save();
@@ -193,6 +202,55 @@ public final class KingModeServer implements ModInitializer {
                     .then(CommandManager.literal("off")
                         .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                         .executes(ctx -> { eventShopOpen = false; saveEventShopState(); ctx.getSource().sendFeedback(() -> Text.literal("§cĐã đóng shop event."), true); return 1; })));
+            dispatcher.register(CommandManager.literal("tpa")
+                .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
+                    .executes(ctx -> {
+                        ServerPlayerEntity from = ctx.getSource().getPlayerOrThrow();
+                        ServerPlayerEntity to = net.minecraft.command.argument.EntityArgumentType.getPlayer(ctx, "player");
+                        if (from.getUuid().equals(to.getUuid())) {
+                            from.sendMessage(Text.literal("§cBạn không thể gửi yêu cầu TPA cho chính mình."));
+                            return 0;
+                        }
+                        TPA_REQUESTS.put(to.getUuid(), new TeleportRequest(from.getUuid()));
+                        from.sendMessage(Text.literal("§aĐã gửi yêu cầu dịch chuyển đến " + to.getName().getString() + "."));
+                        to.sendMessage(Text.literal("§e" + from.getName().getString() + " muốn dịch chuyển đến bạn. Dùng §a/tpaccept §ehoặc §c/tpdeny§e. Yêu cầu hết hạn sau 60 giây."));
+                        return 1;
+                    })));
+            dispatcher.register(CommandManager.literal("tpaccept").executes(ctx -> {
+                ServerPlayerEntity target = ctx.getSource().getPlayerOrThrow();
+                TeleportRequest request = TPA_REQUESTS.remove(target.getUuid());
+                if (request == null || request.expiresAt < System.currentTimeMillis()) {
+                    target.sendMessage(Text.literal("§cKhông có yêu cầu TPA hợp lệ."));
+                    return 0;
+                }
+                ServerPlayerEntity requester = server.getPlayerManager().getPlayer(request.requester);
+                if (requester == null) {
+                    target.sendMessage(Text.literal("§cNgười gửi đã ngoại tuyến."));
+                    return 0;
+                }
+                requester.teleport(server, target.getServerWorld(), target.getX(), target.getY(), target.getZ(), java.util.Set.of(), target.getYaw(), target.getPitch());
+                requester.sendMessage(Text.literal("§aYêu cầu TPA đã được chấp nhận."));
+                target.sendMessage(Text.literal("§aĐã chấp nhận yêu cầu TPA của " + requester.getName().getString() + "."));
+                return 1;
+            }));
+            dispatcher.register(CommandManager.literal("tpdeny").executes(ctx -> {
+                ServerPlayerEntity target = ctx.getSource().getPlayerOrThrow();
+                TeleportRequest request = TPA_REQUESTS.remove(target.getUuid());
+                if (request == null) {
+                    target.sendMessage(Text.literal("§cKhông có yêu cầu TPA để từ chối."));
+                    return 0;
+                }
+                ServerPlayerEntity requester = server.getPlayerManager().getPlayer(request.requester);
+                if (requester != null) requester.sendMessage(Text.literal("§cYêu cầu TPA của bạn đã bị từ chối."));
+                target.sendMessage(Text.literal("§7Đã từ chối yêu cầu TPA."));
+                return 1;
+            }));
+            dispatcher.register(CommandManager.literal("tpcancel").executes(ctx -> {
+                ServerPlayerEntity requester = ctx.getSource().getPlayerOrThrow();
+                boolean removed = TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().requester.equals(requester.getUuid()));
+                requester.sendMessage(Text.literal(removed ? "§aĐã hủy yêu cầu TPA." : "§cBạn không có yêu cầu TPA đang chờ."));
+                return removed ? 1 : 0;
+            }));
             dispatcher.register(CommandManager.literal("shard").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 p.sendMessage(Text.literal("§bKingMode §8» §fShard: §d" + account(p).shards));
