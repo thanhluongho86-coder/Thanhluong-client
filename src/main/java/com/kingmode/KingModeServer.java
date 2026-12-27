@@ -228,7 +228,7 @@ public final class KingModeServer implements ModInitializer {
                     target.sendMessage(Text.literal("§cNgười gửi đã ngoại tuyến."));
                     return 0;
                 }
-                requester.teleport(server, target.getServerWorld(), target.getX(), target.getY(), target.getZ(), java.util.Set.of(), target.getYaw(), target.getPitch());
+                requester.teleport(server, server.getWorld(target.getWorld().getRegistryKey()), target.getX(), target.getY(), target.getZ(), java.util.Set.of(), target.getYaw(), target.getPitch());
                 requester.sendMessage(Text.literal("§aYêu cầu TPA đã được chấp nhận."));
                 target.sendMessage(Text.literal("§aĐã chấp nhận yêu cầu TPA của " + requester.getName().getString() + "."));
                 return 1;
