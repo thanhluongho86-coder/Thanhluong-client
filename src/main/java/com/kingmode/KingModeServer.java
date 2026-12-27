@@ -73,7 +73,7 @@ public final class KingModeServer implements ModInitializer {
     }
 
     private static final class Account {
-        long money = 10_000_000L;
+        java.math.BigInteger money = java.math.BigInteger.valueOf(10_000_000L);
         long shards = 0L;
         long kills = 0L;
         long deaths = 0L;
@@ -120,11 +120,11 @@ public final class KingModeServer implements ModInitializer {
                     long amount = LongArgumentType.getLong(ctx, "amount");
                     Account a = account(from);
                     Account recipient = account(to);
-                    if (from.getUuid().equals(to.getUuid()) || a.money < amount || Long.MAX_VALUE - recipient.money < amount) {
+                    if (from.getUuid().equals(to.getUuid()) || a.money.compareTo(java.math.BigInteger.valueOf(amount)) < 0) {
                         from.sendMessage(Text.literal("§cKhông thể chuyển tiền: số dư không đủ, người nhận không hợp lệ hoặc số dư người nhận đã đạt giới hạn."));
                         return 0;
                     }
-                    a.money -= amount; recipient.money += amount; save();
+                    a.money = a.money.subtract(java.math.BigInteger.valueOf(amount)); recipient.money = recipient.money.add(java.math.BigInteger.valueOf(amount)); save();
                     from.sendMessage(Text.literal("§aĐã chuyển " + format(amount) + " VND cho " + to.getName().getString() + "."));
                     to.sendMessage(Text.literal("§aBạn nhận được " + format(amount) + " VND từ " + from.getName().getString() + "."));
                     return 1;
@@ -447,7 +447,7 @@ public final class KingModeServer implements ModInitializer {
                         if (listing == null) { buyer.sendMessage(Text.literal("§cTin đăng không còn tồn tại.")); return 0; }
                         if (listing.sellerUuid.equals(buyer.getUuidAsString())) { buyer.sendMessage(Text.literal("§cBạn không thể mua món đồ do chính mình đăng.")); return 0; }
                         Account buyerAccount = account(buyer);
-                        if (buyerAccount.money < listing.price) { buyer.sendMessage(Text.literal("§cBạn không đủ tiền để mua món đồ này.")); return 0; }
+                        if (buyerAccount.money.compareTo(java.math.BigInteger.valueOf(listing.price)) < 0) { buyer.sendMessage(Text.literal("§cBạn không đủ tiền để mua món đồ này.")); return 0; }
                         Identifier itemIdentifier = Identifier.tryParse(listing.itemId);
                         Item item = itemIdentifier == null ? null : Registries.ITEM.get(itemIdentifier);
                         if (item == null || item == net.minecraft.item.Items.AIR || listing.count < 1 || listing.count > item.getMaxCount()) {
@@ -455,16 +455,16 @@ public final class KingModeServer implements ModInitializer {
                         }
                         ItemStack purchased = new ItemStack(item, listing.count);
                         if (!canFit(buyer, item, listing.count)) { buyer.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền.")); return 0; }
-                        if (buyerAccount.money - listing.price < 0) return 0;
+                        if (buyerAccount.money.compareTo(java.math.BigInteger.valueOf(listing.price)) < 0) return 0;
                         Account sellerAccount;
                         try { sellerAccount = ACCOUNTS.computeIfAbsent(UUID.fromString(listing.sellerUuid), ignored -> new Account()); }
                         catch (IllegalArgumentException ex) { buyer.sendMessage(Text.literal("§cKhông xác định được người bán.")); return 0; }
-                        if (Long.MAX_VALUE - sellerAccount.money < listing.price) { buyer.sendMessage(Text.literal("§cSố dư người bán vượt giới hạn giao dịch.")); return 0; }
+                        
                         if (!buyer.getInventory().insertStack(purchased) || !purchased.isEmpty()) {
                             buyer.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền.")); return 0;
                         }
-                        buyerAccount.money -= listing.price;
-                        sellerAccount.money += listing.price;
+                        buyerAccount.money = buyerAccount.money.subtract(java.math.BigInteger.valueOf(listing.price));
+                        sellerAccount.money = sellerAccount.money.add(java.math.BigInteger.valueOf(listing.price));
                         AUCTION_LISTINGS.remove(listing);
                         save(); saveMarket();
                         buyer.sendMessage(Text.literal("§aĐã mua thành công với giá " + format(listing.price) + " VND."));
@@ -484,10 +484,10 @@ public final class KingModeServer implements ModInitializer {
                     try { total = Math.multiplyExact(unitPrice, held.getCount()); }
                     catch (ArithmeticException ex) { p.sendMessage(Text.literal("§cGiá trị giao dịch quá lớn.")); return 0; }
                     Account a = account(p);
-                    if (Long.MAX_VALUE - a.money < total) { p.sendMessage(Text.literal("§cSố dư vượt giới hạn.")); return 0; }
+                    
                     int count = held.getCount();
                     held.decrement(count);
-                    a.money += total;
+                    a.money = a.money.add(java.math.BigInteger.valueOf(total));
                     save();
                     p.sendMessage(Text.literal("§aĐã bán " + count + "x " + itemId + " cho hệ thống, nhận " + format(total) + " VND."));
                     return 1;
@@ -662,7 +662,7 @@ public final class KingModeServer implements ModInitializer {
         try { total = Math.multiplyExact(unitPrice, quantity); }
         catch (ArithmeticException ex) { player.sendMessage(Text.literal("§cTổng giá quá lớn.")); return 0; }
         Account a = account(player);
-        if (a.money < total) { player.sendMessage(Text.literal("§cKhông đủ tiền. Cần " + format(total) + " VND.")); return 0; }
+        if (a.money.compareTo(java.math.BigInteger.valueOf(total)) < 0) { player.sendMessage(Text.literal("§cKhông đủ tiền. Cần " + format(total) + " VND.")); return 0; }
         if (!canFit(player, item, (int) quantity)) {
             player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền."));
             return 0;
@@ -672,7 +672,7 @@ public final class KingModeServer implements ModInitializer {
             player.sendMessage(Text.literal("§cKhông thể thêm vật phẩm vào túi đồ. Bạn chưa bị trừ tiền."));
             return 0;
         }
-        a.money -= total;
+        a.money = a.money.subtract(java.math.BigInteger.valueOf(total));
         save();
         player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + id + " với giá " + format(total) + " VND."));
         return 1;
@@ -696,7 +696,7 @@ public final class KingModeServer implements ModInitializer {
         try { total = Math.multiplyExact(entry.price, quantity); }
         catch (ArithmeticException ex) { player.sendMessage(Text.literal("§cTổng giá quá lớn.")); return 0; }
         Account a = account(player);
-        if (a.money < total) {
+        if (a.money.compareTo(java.math.BigInteger.valueOf(total)) < 0) {
             player.sendMessage(Text.literal("§cKhông đủ tiền. Cần " + format(total) + " VND."));
             return 0;
         }
@@ -709,7 +709,7 @@ public final class KingModeServer implements ModInitializer {
             player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền."));
             return 0;
         }
-        a.money -= total;
+        a.money = a.money.subtract(java.math.BigInteger.valueOf(total));
         save();
         player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + entry.itemId + " với giá " + format(total) + " VND."));
         return 1;
@@ -745,6 +745,7 @@ public final class KingModeServer implements ModInitializer {
     }
 
     private static String format(long n) { return String.format("%,d", n).replace(',', '.'); }
+    private static String format(java.math.BigInteger n) { return String.format("%,d", n).replace(',', '.'); }
 
     private static Path dataFile() { return server.getRunDirectory().resolve("config/kingmode-data.json"); }
     private static synchronized void load() {
