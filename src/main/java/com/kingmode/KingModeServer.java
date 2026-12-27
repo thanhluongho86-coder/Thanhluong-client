@@ -39,6 +39,7 @@ public final class KingModeServer implements ModInitializer {
     private static boolean eventShopOpen = true;
     private static final String EVENT_SHOP_OWNER = "MEO_NE208";
     private static final Map<UUID, TeleportRequest> TPA_REQUESTS = new ConcurrentHashMap<>();
+    private static long playtimeTickCounter = 0L;
 
     private static final class TeleportRequest {
         final UUID requester;
@@ -72,7 +73,7 @@ public final class KingModeServer implements ModInitializer {
     public void onInitialize() {
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); TPA_REQUESTS.clear(); });
-        ServerTickEvents.END_SERVER_TICK.register(s -> TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis()));
+        ServerTickEvents.END_SERVER_TICK.register(s -> { TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis()); if (++playtimeTickCounter >= 20L) { playtimeTickCounter = 0L; for (ServerPlayerEntity online : s.getPlayerManager().getPlayerList()) { account(online).playedSeconds++; } } });
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
             account(newPlayer).deaths++;
             save();
