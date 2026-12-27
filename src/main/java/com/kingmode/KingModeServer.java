@@ -761,7 +761,7 @@ public final class KingModeServer implements ModInitializer {
                         .executes(ctx -> { eventShopOpen = true; saveEventShopState(); ctx.getSource().sendFeedback(() -> Text.literal("§aĐã mở shop event."), true); return 1; }))
                     .then(CommandManager.literal("off")
                         .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
-                        .executes(ctx -> { eventShopOpen = false; saveEventShopState(); ctx.getSource().sendFeedback(() -> Text.literal("§cĐã đóng shop event."), true); return 1; }))));
+                        .executes(ctx -> { eventShopOpen = false; saveEventShopState(); ctx.getSource().sendFeedback(() -> Text.literal("§cĐã đóng shop event."), true); return 1; })))));
             dispatcher.register(CommandManager.literal("order")
                 .executes(ctx -> { openOrderMenu(ctx.getSource().getPlayerOrThrow()); return 1; })
                 .then(CommandManager.literal("create")
