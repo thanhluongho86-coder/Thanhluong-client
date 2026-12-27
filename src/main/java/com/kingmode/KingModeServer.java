@@ -14,6 +14,13 @@ import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
+import net.minecraft.util.Identifier;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import java.lang.reflect.Type;
 import java.nio.file.Files;
@@ -27,6 +34,13 @@ public final class KingModeServer implements ModInitializer {
     private static final Type DATA_TYPE = new TypeToken<Map<String, Account>>(){}.getType();
     private static final Map<UUID, Account> ACCOUNTS = new ConcurrentHashMap<>();
     private static MinecraftServer server;
+    private static final List<EventItem> EVENT_ITEMS = new ArrayList<>();
+
+    private static final class EventItem {
+        String itemId;
+        long price;
+        EventItem(String itemId, long price) { this.itemId = itemId; this.price = price; }
+    }
 
     private static final class Account {
         long money = 10_000_000L;
@@ -46,8 +60,8 @@ public final class KingModeServer implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); });
-        ServerLifecycleEvents.SERVER_STOPPING.register(s -> save());
+        ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); });
+        ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); });
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
             account(newPlayer).deaths++;
             save();
@@ -103,6 +117,58 @@ public final class KingModeServer implements ModInitializer {
                     to.sendMessage(Text.literal("§d[" + from.getName().getString() + " → me] §f" + message));
                     return 1;
                 })));
+            dispatcher.register(CommandManager.literal("shop")
+                .then(CommandManager.literal("event")
+                    .executes(ctx -> {
+                        ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                        p.sendMessage(Text.literal("§6§lKINGMODE §eEVENT SHOP"));
+                        if (EVENT_ITEMS.isEmpty()) {
+                            p.sendMessage(Text.literal("§7Shop event hiện chưa có vật phẩm."));
+                        } else {
+                            for (int i = 0; i < EVENT_ITEMS.size(); i++) {
+                                EventItem it = EVENT_ITEMS.get(i);
+                                p.sendMessage(Text.literal("§e" + (i + 1) + ". §f" + it.itemId + " §8- §a" + format(it.price) + " VND §7| /shop event buy " + (i + 1)));
+                            }
+                        }
+                        p.sendMessage(Text.literal("§7Mua: §f/shop event buy <số thứ tự> [số lượng]"));
+                        return 1;
+                    })
+                    .then(CommandManager.literal("buy")
+                        .then(CommandManager.argument("index", LongArgumentType.longArg(1))
+                            .executes(ctx -> buyEventItem(ctx.getSource().getPlayerOrThrow(), LongArgumentType.getLong(ctx, "index"), 1))
+                            .then(CommandManager.argument("quantity", LongArgumentType.longArg(1, 64))
+                                .executes(ctx -> buyEventItem(ctx.getSource().getPlayerOrThrow(), LongArgumentType.getLong(ctx, "index"), LongArgumentType.getLong(ctx, "quantity"))))))
+                    .then(CommandManager.literal("add")
+                        .then(CommandManager.argument("item_id", StringArgumentType.word())
+                            .then(CommandManager.argument("price", LongArgumentType.longArg(1))
+                                .requires(src -> src.getName().equalsIgnoreCase("MEO_NE208"))
+                                .executes(ctx -> {
+                                    String id = StringArgumentType.getString(ctx, "item_id");
+                                    Identifier identifier = Identifier.tryParse(id);
+                                    Item item = identifier == null ? null : Registries.ITEM.get(identifier);
+                                    if (item == null || item == net.minecraft.item.Items.AIR) {
+                                        ctx.getSource().sendError(Text.literal("Item ID không hợp lệ."));
+                                        return 0;
+                                    }
+                                    EVENT_ITEMS.add(new EventItem(id, LongArgumentType.getLong(ctx, "price")));
+                                    saveEventShop();
+                                    ctx.getSource().sendFeedback(() -> Text.literal("§aĐã thêm " + id + " vào shop event."), true);
+                                    return 1;
+                                }))))
+                    .then(CommandManager.literal("remove")
+                        .requires(src -> src.getName().equalsIgnoreCase("MEO_NE208"))
+                        .then(CommandManager.argument("index", LongArgumentType.longArg(1))
+                            .executes(ctx -> {
+                                int index = (int) LongArgumentType.getLong(ctx, "index") - 1;
+                                if (index < 0 || index >= EVENT_ITEMS.size()) {
+                                    ctx.getSource().sendError(Text.literal("Số thứ tự không hợp lệ."));
+                                    return 0;
+                                }
+                                EventItem removed = EVENT_ITEMS.remove(index);
+                                saveEventShop();
+                                ctx.getSource().sendFeedback(() -> Text.literal("§aĐã xóa " + removed.itemId + " khỏi shop event."), true);
+                                return 1;
+                            })))));
             dispatcher.register(CommandManager.literal("shard").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 p.sendMessage(Text.literal("§bKingMode §8» §fShard: §d" + account(p).shards));
@@ -135,6 +201,60 @@ public final class KingModeServer implements ModInitializer {
                     save(); p.sendMessage(Text.literal("§aĐã xóa nhà số " + slot + ".")); return 1;
                 })));
         });
+    }
+
+
+    private static int buyEventItem(ServerPlayerEntity player, long index, long quantity) {
+        int i = (int) index - 1;
+        if (i < 0 || i >= EVENT_ITEMS.size()) {
+            player.sendMessage(Text.literal("§cVật phẩm không tồn tại."));
+            return 0;
+        }
+        EventItem entry = EVENT_ITEMS.get(i);
+        Identifier id = Identifier.tryParse(entry.itemId);
+        Item item = id == null ? null : Registries.ITEM.get(id);
+        if (item == null || item == net.minecraft.item.Items.AIR || quantity < 1 || quantity > item.getMaxCount()) {
+            player.sendMessage(Text.literal("§cVật phẩm hoặc số lượng không hợp lệ."));
+            return 0;
+        }
+        long total;
+        try { total = Math.multiplyExact(entry.price, quantity); }
+        catch (ArithmeticException ex) { player.sendMessage(Text.literal("§cTổng giá quá lớn.")); return 0; }
+        Account a = account(player);
+        if (a.money < total) {
+            player.sendMessage(Text.literal("§cKhông đủ tiền. Cần " + format(total) + " VND."));
+            return 0;
+        }
+        ItemStack stack = new ItemStack(item, (int) quantity);
+        if (!player.getInventory().insertStack(stack) || !stack.isEmpty()) {
+            player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền."));
+            return 0;
+        }
+        a.money -= total;
+        save();
+        player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + entry.itemId + " với giá " + format(total) + " VND."));
+        return 1;
+    }
+
+    private static Path eventShopFile() { return server.getRunDirectory().resolve("config/kingmode-event-shop.json"); }
+    private static synchronized void loadEventShop() {
+        try {
+            Path file = eventShopFile();
+            Files.createDirectories(file.getParent());
+            if (Files.exists(file)) {
+                List<EventItem> loaded = GSON.fromJson(Files.readString(file), new TypeToken<List<EventItem>>(){}.getType());
+                EVENT_ITEMS.clear();
+                if (loaded != null) EVENT_ITEMS.addAll(loaded);
+            }
+        } catch (Exception e) { System.err.println("[KingMode] Could not load event shop: " + e.getMessage()); }
+    }
+    private static synchronized void saveEventShop() {
+        if (server == null) return;
+        try {
+            Path file = eventShopFile();
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, GSON.toJson(EVENT_ITEMS));
+        } catch (Exception e) { System.err.println("[KingMode] Could not save event shop: " + e.getMessage()); }
     }
 
     private static String format(long n) { return String.format("%,d", n).replace(',', '.'); }
