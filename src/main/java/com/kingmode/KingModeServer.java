@@ -232,8 +232,9 @@ public final class KingModeServer implements ModInitializer {
                             p.sendMessage(Text.literal("§7Chọn vật phẩm bên dưới để mua:"));
                             for (int i = 0; i < EVENT_ITEMS.size(); i++) {
                                 EventItem it = EVENT_ITEMS.get(i);
+                                final int eventIndex = i + 1;
                                 Text option = Text.literal("§e" + (i + 1) + ". §f" + it.itemId + " §8- §a" + format(it.price) + " VND §8[§aMUA§8]")
-                                    .styled(style -> style.withClickEvent(new net.minecraft.text.ClickEvent.RunCommand("/shop event purchase " + (i + 1))));
+                                    .styled(style -> style.withClickEvent(new net.minecraft.text.ClickEvent.RunCommand("/shop event purchase " + eventIndex)));
                                 p.sendMessage(option);
                             }
                         }
