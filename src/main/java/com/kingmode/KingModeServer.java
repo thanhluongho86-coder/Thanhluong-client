@@ -408,7 +408,7 @@ public final class KingModeServer implements ModInitializer {
                             buyer.sendMessage(Text.literal("§cVật phẩm trong tin đăng không hợp lệ; hãy báo quản trị viên.")); return 0;
                         }
                         ItemStack purchased = new ItemStack(item, listing.count);
-                        if (buyer.getInventory().getEmptySlot() < 0) { buyer.sendMessage(Text.literal("§cTúi đồ cần một ô trống. Bạn chưa bị trừ tiền.")); return 0; }
+                        if (!canFit(buyer, item, listing.count)) { buyer.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền.")); return 0; }
                         if (buyerAccount.money - listing.price < 0) return 0;
                         Account sellerAccount;
                         try { sellerAccount = ACCOUNTS.computeIfAbsent(UUID.fromString(listing.sellerUuid), ignored -> new Account()); }
@@ -454,7 +454,6 @@ public final class KingModeServer implements ModInitializer {
                             Identifier identifier = Identifier.tryParse(rawId);
                             Item item = identifier == null ? null : Registries.ITEM.get(identifier);
                             if (item == null || item == net.minecraft.item.Items.AIR) { ctx.getSource().sendError(Text.literal("Item ID không hợp lệ.")); return 0; }
-                            SELL_PRICES.put(item.getTranslationKey().replace("item.minecraft.", "minecraft:"), LongArgumentType.getLong(ctx, "price"));
                             SELL_PRICES.put(Registries.ITEM.getId(item).toString(), LongArgumentType.getLong(ctx, "price"));
                             saveMarket();
                             ctx.getSource().sendFeedback(() -> Text.literal("§aĐã đặt giá thu mua " + rawId + ": " + format(LongArgumentType.getLong(ctx, "price")) + " VND mỗi món."), true);
@@ -583,8 +582,8 @@ public final class KingModeServer implements ModInitializer {
             player.sendMessage(Text.literal("§cKhông đủ tiền. Cần " + format(total) + " VND."));
             return 0;
         }
-        if (player.getInventory().getEmptySlot() < 0) {
-            player.sendMessage(Text.literal("§cTúi đồ cần ít nhất một ô trống. Bạn chưa bị trừ tiền."));
+        if (!canFit(player, item, (int) quantity)) {
+            player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền."));
             return 0;
         }
         ItemStack stack = new ItemStack(item, (int) quantity);
