@@ -225,6 +225,10 @@ public final class KingModeServer implements ModInitializer {
             player.sendMessage(Text.literal("§cKhông đủ tiền. Cần " + format(total) + " VND."));
             return 0;
         }
+        if (player.getInventory().getEmptySlot() < 0) {
+            player.sendMessage(Text.literal("§cTúi đồ cần ít nhất một ô trống. Bạn chưa bị trừ tiền."));
+            return 0;
+        }
         ItemStack stack = new ItemStack(item, (int) quantity);
         if (!player.getInventory().insertStack(stack) || !stack.isEmpty()) {
             player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền."));
