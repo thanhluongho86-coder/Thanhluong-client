@@ -946,10 +946,10 @@ public final class KingModeServer implements ModInitializer {
             Map.entry("minecraft:golden_apple", java.math.BigInteger.valueOf(100_000)),
             // GEAR
             Map.entry("minecraft:obsidian", java.math.BigInteger.valueOf(10_000)),
-            Map.entry("minecraft:nether_star", java.math.BigInteger.valueOf(500_000)),
+            Map.entry("minecraft:nether_star", java.math.BigInteger.valueOf(3_500)),
             Map.entry("minecraft:crying_obsidian", java.math.BigInteger.valueOf(15_000)),
             Map.entry("minecraft:glowstone", java.math.BigInteger.valueOf(4_000)),
-            Map.entry("minecraft:totem_of_undying", java.math.BigInteger.valueOf(200_000)),
+            Map.entry("minecraft:totem_of_undying", java.math.BigInteger.valueOf(3_500)),
             Map.entry("minecraft:ender_pearl", java.math.BigInteger.valueOf(7_000)),
             Map.entry("minecraft:experience_bottle", java.math.BigInteger.valueOf(5_000)),
             Map.entry("minecraft:arrow", java.math.BigInteger.valueOf(500)),
