@@ -225,7 +225,7 @@ public final class KingModeServer implements ModInitializer {
                 else if (title.contains("EVENT")) openEventShopMenu(player);
                 else openAuctionMenu(player);
             } else if (slot == 22) {
-                runPlayerCommand(player, commandBase + " " + amount);
+                runPlayerCommand(player, title.equals("§6AH") ? commandBase : commandBase + " " + amount);
             } else if (slot == 10 || slot == 11 || slot == 15 || slot == 16) {
                 openPurchaseConfirm(player, title, item, commandBase, maxQuantity, unitPrice, next);
             }
