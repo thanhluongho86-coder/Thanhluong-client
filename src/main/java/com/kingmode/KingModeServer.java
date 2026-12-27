@@ -60,6 +60,7 @@ public final class KingModeServer implements ModInitializer {
     private static boolean eventShopOpen = true;
     private static final String EVENT_SHOP_OWNER = "MEO_NE208";
     private static final Map<UUID, TeleportRequest> TPA_REQUESTS = new ConcurrentHashMap<>();
+    private static final Map<UUID, PendingHomeTeleport> HOME_TELEPORTS = new ConcurrentHashMap<>();
     private static final List<AuctionListing> AUCTION_LISTINGS = new ArrayList<>();
     private static final Map<String, java.math.BigInteger> SELL_PRICES = new ConcurrentHashMap<>();
     private static final Map<String, java.math.BigInteger> SHOP_PRICES = new ConcurrentHashMap<>();
@@ -72,6 +73,16 @@ public final class KingModeServer implements ModInitializer {
         final UUID requester;
         final long expiresAt;
         TeleportRequest(UUID requester) { this.requester = requester; this.expiresAt = System.currentTimeMillis() + 60_000L; }
+    }
+
+    private static final class PendingHomeTeleport {
+        final double[] destination;
+        final double startX, startY, startZ;
+        int ticksRemaining = 100;
+        PendingHomeTeleport(double[] destination, ServerPlayerEntity player) {
+            this.destination = destination.clone();
+            this.startX = player.getX(); this.startY = player.getY(); this.startZ = player.getZ();
+        }
     }
 
     private static final class EventItem {
@@ -284,7 +295,8 @@ public final class KingModeServer implements ModInitializer {
     private static void openAuctionMenu(ServerPlayerEntity player) {
         List<AuctionListing> listings = new ArrayList<>(AUCTION_LISTINGS);
         if (listings.isEmpty()) {
-            player.sendMessage(Text.literal("§eHiện chưa có món đồ nào được đăng bán."));
+            openMenu(player, "§6§lKINGMODE §8- §fAH", 6, Collections.emptyList(), slot -> {});
+            player.sendMessage(Text.literal("§eChưa có món đồ nào được đăng bán trên AH."));
             return;
         }
         List<ItemStack> icons = new ArrayList<>();
@@ -314,6 +326,54 @@ public final class KingModeServer implements ModInitializer {
         });
     }
 
+    private static void beginHomeTeleport(ServerPlayerEntity player, double[] destination, int home) {
+        HOME_TELEPORTS.put(player.getUuid(), new PendingHomeTeleport(destination, player));
+        player.sendMessage(Text.literal("§eĐang dịch chuyển về nhà " + home + " trong 5 giây. Đừng di chuyển!"));
+    }
+
+    private static void openSellMenu(ServerPlayerEntity player) {
+        List<Integer> inventorySlots = new ArrayList<>();
+        List<ItemStack> icons = new ArrayList<>();
+        for (int slot = 0; slot < player.getInventory().size(); slot++) {
+            ItemStack stack = player.getInventory().getStack(slot);
+            if (stack.isEmpty()) continue;
+            String itemId = Registries.ITEM.getId(stack.getItem()).toString();
+            java.math.BigInteger unitPrice = SELL_PRICES.get(itemId);
+            if (unitPrice == null || unitPrice.signum() <= 0) continue;
+            inventorySlots.add(slot);
+            ItemStack icon = stack.copy();
+            icon.set(DataComponentTypes.CUSTOM_NAME, Text.literal("§aBán " + stack.getCount() + "x " + itemId
+                + " §8| §e" + format(unitPrice.multiply(java.math.BigInteger.valueOf(stack.getCount()))) + " VND"));
+            icons.add(icon);
+        }
+        if (icons.isEmpty()) {
+            player.sendMessage(Text.literal("§eTúi đồ không có vật phẩm nào được hệ thống thu mua."));
+            return;
+        }
+        openMenu(player, "§6§lKINGMODE §8- §fSELL", 6, icons, slot -> {
+            if (slot < 0 || slot >= inventorySlots.size()) return;
+            ItemStack held = player.getInventory().getStack(inventorySlots.get(slot));
+            if (held.isEmpty()) { player.sendMessage(Text.literal("§cVật phẩm không còn trong túi đồ.")); return; }
+            String itemId = Registries.ITEM.getId(held.getItem()).toString();
+            java.math.BigInteger unitPrice = SELL_PRICES.get(itemId);
+            if (unitPrice == null || unitPrice.signum() <= 0) return;
+            int count = held.getCount();
+            java.math.BigInteger total = unitPrice.multiply(java.math.BigInteger.valueOf(count));
+            Account a = account(player);
+            held.decrement(count);
+            a.money = a.money.add(total);
+            if (!save()) {
+                a.money = a.money.subtract(total);
+                Item rollback = Registries.ITEM.get(Identifier.tryParse(itemId));
+                if (rollback != Items.AIR) player.getInventory().insertStack(new ItemStack(rollback, count));
+                player.sendMessage(Text.literal("§cKhông lưu được giao dịch; đã hoàn tác."));
+                return;
+            }
+            player.sendMessage(Text.literal("§aĐã bán " + count + "x " + itemId + ", nhận " + format(total) + " VND."));
+            openSellMenu(player);
+        });
+    }
+
     private static void openHomeMenu(ServerPlayerEntity player) {
         Account data = account(player);
         List<ItemStack> icons = new ArrayList<>();
@@ -330,9 +390,7 @@ public final class KingModeServer implements ModInitializer {
                 return;
             }
             player.closeHandledScreen();
-            player.teleport(server.getWorld(player.getEntityWorld().getRegistryKey()), pos[0], pos[1], pos[2],
-                java.util.Set.of(), (float)pos[3], (float)pos[4], false);
-            player.sendMessage(Text.literal("§aĐã dịch chuyển về nhà số " + home + "."));
+            beginHomeTeleport(player, pos, home);
         });
     }
 
@@ -352,6 +410,26 @@ public final class KingModeServer implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); saveMarket(); TPA_REQUESTS.clear(); });
         ServerTickEvents.END_SERVER_TICK.register(s -> {
             TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis());
+            java.util.Iterator<Map.Entry<UUID, PendingHomeTeleport>> homeIterator = HOME_TELEPORTS.entrySet().iterator();
+            while (homeIterator.hasNext()) {
+                Map.Entry<UUID, PendingHomeTeleport> entry = homeIterator.next();
+                ServerPlayerEntity player = s.getPlayerManager().getPlayer(entry.getKey());
+                PendingHomeTeleport pending = entry.getValue();
+                if (player == null) { homeIterator.remove(); continue; }
+                double dx = player.getX() - pending.startX, dy = player.getY() - pending.startY, dz = player.getZ() - pending.startZ;
+                if (dx * dx + dy * dy + dz * dz > 0.01) {
+                    homeIterator.remove();
+                    player.sendMessage(Text.literal("§cĐã hủy dịch chuyển vì bạn di chuyển."));
+                    continue;
+                }
+                if (--pending.ticksRemaining <= 0) {
+                    homeIterator.remove();
+                    player.teleport(s.getWorld(player.getEntityWorld().getRegistryKey()),
+                        pending.destination[0], pending.destination[1], pending.destination[2],
+                        java.util.Set.of(), (float)pending.destination[3], (float)pending.destination[4], false);
+                    player.sendMessage(Text.literal("§aĐã dịch chuyển về nhà."));
+                }
+            }
             if (++playtimeTickCounter >= 20L) {
                 playtimeTickCounter = 0L;
                 for (ServerPlayerEntity online : s.getPlayerManager().getPlayerList()) {
@@ -526,10 +604,12 @@ public final class KingModeServer implements ModInitializer {
                     return 0;
                 }
                 java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
-                for (int attempt = 0; attempt < 30; attempt++) {
-                    net.minecraft.util.math.BlockPos spawn = world.getSpawnPoint().getPos();
+                net.minecraft.util.math.BlockPos spawn = world.getSpawnPoint().getPos();
+                for (int attempt = 0; attempt < 12; attempt++) {
                     int x = spawn.getX() + random.nextInt(-2500, 2501);
                     int z = spawn.getZ() + random.nextInt(-2500, 2501);
+                    net.minecraft.util.math.BlockPos probe = new net.minecraft.util.math.BlockPos(x, world.getBottomY(), z);
+                    if (!world.isChunkLoaded(probe)) continue;
                     int y = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, x, z);
                     net.minecraft.util.math.BlockPos feet = new net.minecraft.util.math.BlockPos(x, y, z);
                     net.minecraft.util.math.BlockPos floor = feet.down();
@@ -756,6 +836,10 @@ public final class KingModeServer implements ModInitializer {
                     }))));
             dispatcher.register(CommandManager.literal("sell")
                 .executes(ctx -> {
+                    openSellMenu(ctx.getSource().getPlayerOrThrow());
+                    return 1;
+                })
+                .then(CommandManager.literal("hand").executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     ItemStack held = p.getMainHandStack();
                     if (held.isEmpty()) { p.sendMessage(Text.literal("§cBạn cần cầm vật phẩm muốn bán.")); return 0; }
@@ -771,7 +855,7 @@ public final class KingModeServer implements ModInitializer {
                     save();
                     p.sendMessage(Text.literal("§aĐã bán " + count + "x " + itemId + " cho hệ thống, nhận " + format(total) + " VND."));
                     return 1;
-                })
+                }))
                 .then(CommandManager.literal("price")
                     .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                     .then(CommandManager.argument("item_id", StringArgumentType.word())
@@ -866,8 +950,7 @@ public final class KingModeServer implements ModInitializer {
                     long slot = LongArgumentType.getLong(ctx, "slot");
                     double[] pos = account(p).homes.get("home" + slot);
                     if (pos == null) { p.sendMessage(Text.literal("§cÔ nhà này chưa được lưu.")); return 0; }
-                    p.teleport(server.getWorld(p.getEntityWorld().getRegistryKey()), pos[0], pos[1], pos[2], java.util.Set.of(), (float)pos[3], (float)pos[4], false);
-                    p.sendMessage(Text.literal("§aĐã dịch chuyển về nhà số " + slot + "."));
+                    beginHomeTeleport(p, pos, (int) slot);
                     return 1;
                 })));
             dispatcher.register(CommandManager.literal("delhome")
