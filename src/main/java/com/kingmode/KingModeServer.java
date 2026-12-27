@@ -209,6 +209,27 @@ public final class KingModeServer implements ModInitializer {
         });
     }
 
+    private static void openEventShopMenu(ServerPlayerEntity player) {
+        if (!eventShopOpen) {
+            player.sendMessage(Text.literal("§cShop event hiện đang đóng cửa."));
+            return;
+        }
+        if (EVENT_ITEMS.isEmpty()) {
+            player.sendMessage(Text.literal("§eChưa có sự kiện nào!"));
+            return;
+        }
+        List<EventItem> items = new ArrayList<>(EVENT_ITEMS);
+        List<ItemStack> icons = new ArrayList<>();
+        for (EventItem eventItem : items.subList(0, Math.min(54, items.size()))) {
+            Identifier id = Identifier.tryParse(eventItem.itemId);
+            Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
+            icons.add(menuIcon(item, "§e" + eventItem.itemId + " §8- §a" + format(eventItem.price) + " VND"));
+        }
+        openMenu(player, "§6§lKINGMODE §8- §fEVENT SHOP", 6, icons, slot -> {
+            if (slot < items.size() && slot < 54) runPlayerCommand(player, "shop event purchase " + (slot + 1));
+        });
+    }
+
     private static void openAuctionMenu(ServerPlayerEntity player) {
         List<AuctionListing> listings = new ArrayList<>(AUCTION_LISTINGS);
         if (listings.isEmpty()) {
@@ -395,24 +416,7 @@ public final class KingModeServer implements ModInitializer {
                             .executes(ctx -> buyShopItem(ctx.getSource().getPlayerOrThrow(), StringArgumentType.getString(ctx, "item_id"), LongArgumentType.getLong(ctx, "quantity"))))))
                 .then(CommandManager.literal("event")
                     .executes(ctx -> {
-                        ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                        p.sendMessage(Text.literal("§6§lKINGMODE §eEVENT SHOP"));
-                        if (!eventShopOpen) {
-                            p.sendMessage(Text.literal("§cShop event hiện đang đóng cửa."));
-                            return 1;
-                        }
-                        if (EVENT_ITEMS.isEmpty()) {
-                            p.sendMessage(Text.literal("§eChưa có sự kiện nào!"));
-                        } else {
-                            p.sendMessage(Text.literal("§7Chọn vật phẩm bên dưới để mua:"));
-                            for (int i = 0; i < EVENT_ITEMS.size(); i++) {
-                                EventItem it = EVENT_ITEMS.get(i);
-                                final int eventIndex = i + 1;
-                                Text option = Text.literal("§e" + (i + 1) + ". §f" + it.itemId + " §8- §a" + format(it.price) + " VND §8[§aMUA§8]")
-                                    .styled(style -> style.withClickEvent(new net.minecraft.text.ClickEvent.RunCommand("/shop event purchase " + eventIndex)));
-                                p.sendMessage(option);
-                            }
-                        }
+                        openEventShopMenu(ctx.getSource().getPlayerOrThrow());
                         return 1;
                     })
                     .then(CommandManager.literal("purchase")
