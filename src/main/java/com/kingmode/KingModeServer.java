@@ -89,7 +89,7 @@ public final class KingModeServer implements ModInitializer {
     private static final class EventItem {
         String itemId;
         java.math.BigInteger price;
-        int stock;
+        Integer stock;
         EventItem(String itemId, java.math.BigInteger price) { this(itemId, price, 64); }
         EventItem(String itemId, java.math.BigInteger price, int stock) { this.itemId = itemId; this.price = price; this.stock = stock; }
     }
@@ -1363,7 +1363,10 @@ public final class KingModeServer implements ModInitializer {
             if (Files.exists(file)) {
                 List<EventItem> loaded = GSON.fromJson(Files.readString(file), new TypeToken<List<EventItem>>(){}.getType());
                 EVENT_ITEMS.clear();
-                if (loaded != null) EVENT_ITEMS.addAll(loaded);
+                if (loaded != null) {
+                    for (EventItem entry : loaded) if (entry.stock == null) entry.stock = 64;
+                    EVENT_ITEMS.addAll(loaded);
+                }
             }
             Path state = eventShopStateFile();
             if (Files.exists(state)) eventShopOpen = Boolean.parseBoolean(Files.readString(state).trim());
