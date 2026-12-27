@@ -1,18 +1,11 @@
 {
   "schemaVersion": 1,
-  "id": "thanhluong",
-  "version": "0.3.0",
-  "name": "Thanhluong Client",
-  "description": "Thanhluong Fabric Client Mod",
-  "environment": "client",
-  "entrypoints": {
-    "client": [
-      "com.thanhluong.client.ThanhluongClient"
-    ]
-  },
-  "mixins": [
-    "thanhluong.client.mixins.json"
-  ],
+  "id": "kingmode",
+  "version": "${version}",
+  "name": "KingMode Server",
+  "description": "KingMode server economy, homes, private messages and player data.",
+  "environment": "server",
+  "entrypoints": { "main": ["com.kingmode.KingModeServer"] },
   "depends": {
     "fabricloader": ">=0.18.4",
     "minecraft": "1.21.11",
