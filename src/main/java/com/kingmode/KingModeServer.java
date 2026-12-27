@@ -535,7 +535,7 @@ public final class KingModeServer implements ModInitializer {
                                 target.sendMessage(Text.literal("§dBạn nhận được " + format(amount) + " SHARD."));
                                 ctx.getSource().sendFeedback(() -> Text.literal("§aĐã cộng " + format(amount) + " SHARD cho " + target.getName().getString() + "."), true);
                                 return 1;
-                            })))))
+                            }))))
             );
             dispatcher.register(CommandManager.literal("key")
                 .executes(ctx -> {
