@@ -169,6 +169,75 @@ public final class KingModeServer implements ModInitializer {
         return stack;
     }
 
+    private static void runPlayerCommand(ServerPlayerEntity player, String command) {
+        server.getCommandManager().executeWithPrefix(player.getCommandSource(), command);
+    }
+
+    private static void openShopMenu(ServerPlayerEntity player) {
+        List<String> categories = new ArrayList<>();
+        List<ItemStack> icons = new ArrayList<>();
+        String[] names = {"SHARD", "FOOD", "GEAR", "NETHER", "END"};
+        net.minecraft.item.Item[] categoryItems = {Items.AMETHYST_SHARD, Items.COOKED_BEEF, Items.DIAMOND_SWORD, Items.NETHERRACK, Items.END_STONE};
+        for (int i = 0; i < names.length; i++) {
+            final String category = names[i];
+            if (SHOP_PRICES.keySet().stream().anyMatch(id -> shopCategory(id).equals(category))) {
+                categories.add(category);
+                icons.add(menuIcon(categoryItems[i], "§e" + category));
+            }
+        }
+        if (categories.isEmpty()) {
+            player.sendMessage(Text.literal("§eShop hiện chưa có vật phẩm."));
+            return;
+        }
+        openMenu(player, "§6§lKINGMODE §8- §fSHOP", 1, icons, slot -> {
+            if (slot < categories.size()) openShopCategory(player, categories.get(slot));
+        });
+    }
+
+    private static void openShopCategory(ServerPlayerEntity player, String category) {
+        List<Map.Entry<String, java.math.BigInteger>> entries = SHOP_PRICES.entrySet().stream()
+            .filter(entry -> shopCategory(entry.getKey()).equals(category))
+            .sorted(Map.Entry.comparingByKey()).limit(54).toList();
+        List<ItemStack> icons = new ArrayList<>();
+        for (Map.Entry<String, java.math.BigInteger> entry : entries) {
+            Identifier id = Identifier.tryParse(entry.getKey());
+            Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
+            icons.add(menuIcon(item, "§e" + entry.getKey() + " §8- §a" + format(entry.getValue()) + " VND"));
+        }
+        openMenu(player, "§6SHOP §8- §f" + category, 6, icons, slot -> {
+            if (slot < entries.size()) runPlayerCommand(player, "shop buy " + entries.get(slot).getKey());
+        });
+    }
+
+    private static void openAuctionMenu(ServerPlayerEntity player) {
+        List<AuctionListing> listings = new ArrayList<>(AUCTION_LISTINGS);
+        if (listings.isEmpty()) {
+            player.sendMessage(Text.literal("§eHiện chưa có món đồ nào được đăng bán."));
+            return;
+        }
+        List<ItemStack> icons = new ArrayList<>();
+        for (AuctionListing listing : listings.subList(0, Math.min(54, listings.size()))) {
+            ItemStack icon = ItemStack.EMPTY;
+            try {
+                if (listing.itemData != null && !listing.itemData.isBlank()) {
+                    icon = ItemStack.CODEC.parse(RegistryOps.of(JsonOps.INSTANCE, server.getRegistryManager()),
+                        JsonParser.parseString(listing.itemData)).getOrThrow();
+                }
+            } catch (Exception ignored) {}
+            if (icon.isEmpty()) {
+                Identifier itemId = Identifier.tryParse(listing.itemId);
+                Item item = itemId == null ? Items.BARRIER : Registries.ITEM.get(itemId);
+                icon = new ItemStack(item, Math.max(1, Math.min(64, listing.count)));
+            }
+            icon.setCustomName(Text.literal("§e" + listing.count + "x " + listing.itemId
+                + " §8- §a" + format(listing.price) + " VND §8(" + listing.sellerName + ")"));
+            icons.add(icon);
+        }
+        openMenu(player, "§6§lKINGMODE §8- §fAH", 6, icons, slot -> {
+            if (slot < listings.size() && slot < 54) runPlayerCommand(player, "ah buy " + listings.get(slot).id);
+        });
+    }
+
     private static void openHomeMenu(ServerPlayerEntity player) {
         Account data = account(player);
         List<ItemStack> icons = new ArrayList<>();
@@ -296,26 +365,7 @@ public final class KingModeServer implements ModInitializer {
                 })));
             dispatcher.register(CommandManager.literal("shop")
                 .executes(ctx -> {
-                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                    p.sendMessage(Text.literal("§6§lKINGMODE §eSHOP"));
-                    if (SHOP_PRICES.isEmpty()) {
-                        p.sendMessage(Text.literal("§eShop hiện chưa có vật phẩm."));
-                    } else {
-                        p.sendMessage(Text.literal("§7Danh mục vật phẩm (bấm MUA để mua):"));
-                        for (String category : List.of("SHARD", "FOOD", "GEAR", "NETHER", "END")) {
-                            List<Map.Entry<String, java.math.BigInteger>> entries = SHOP_PRICES.entrySet().stream()
-                                .filter(entry -> shopCategory(entry.getKey()).equals(category))
-                                .sorted(Map.Entry.comparingByKey()).toList();
-                            if (!entries.isEmpty()) {
-                                p.sendMessage(Text.literal("§6§l" + category));
-                                for (Map.Entry<String, java.math.BigInteger> entry : entries) {
-                                    String id = entry.getKey();
-                                    p.sendMessage(Text.literal("§f" + id + " §8- §a" + format(entry.getValue()) + " VND §8[§aMUA§8]")
-                                        .styled(style -> style.withClickEvent(new net.minecraft.text.ClickEvent.RunCommand("/shop buy " + id))));
-                                }
-                            }
-                        }
-                    }
+                    openShopMenu(ctx.getSource().getPlayerOrThrow());
                     return 1;
                 })
                 .then(CommandManager.literal("price")
@@ -577,14 +627,7 @@ public final class KingModeServer implements ModInitializer {
                 })));
             dispatcher.register(CommandManager.literal("ah")
                 .executes(ctx -> {
-                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                    if (AUCTION_LISTINGS.isEmpty()) { p.sendMessage(Text.literal("§eHiện chưa có món đồ nào được đăng bán.")); return 1; }
-                    p.sendMessage(Text.literal("§6§lKINGMODE §eAUCTION HOUSE"));
-                    for (AuctionListing listing : new ArrayList<>(AUCTION_LISTINGS)) {
-                        Text row = Text.literal("§e" + listing.count + "x §f" + listing.itemId + " §8| §a" + format(listing.price) + " VND §8| §7" + listing.sellerName + " §8[§aMUA§8]")
-                            .styled(style -> style.withClickEvent(new net.minecraft.text.ClickEvent.RunCommand("/ah buy " + listing.id)));
-                        p.sendMessage(row);
-                    }
+                    openAuctionMenu(ctx.getSource().getPlayerOrThrow());
                     return 1;
                 })
                 .then(CommandManager.literal("buy")
