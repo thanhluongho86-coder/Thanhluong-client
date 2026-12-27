@@ -195,6 +195,43 @@ public final class KingModeServer implements ModInitializer {
         });
     }
 
+    private static void openPurchaseConfirm(ServerPlayerEntity player, String title, Item item,
+            String commandBase, int maxQuantity, java.math.BigInteger unitPrice) {
+        openPurchaseConfirm(player, title, item, commandBase, maxQuantity, unitPrice, 1);
+    }
+
+    private static void openPurchaseConfirm(ServerPlayerEntity player, String title, Item item,
+            String commandBase, int maxQuantity, java.math.BigInteger unitPrice, int quantity) {
+        int amount = Math.max(1, Math.min(maxQuantity, quantity));
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
+        icons.set(10, menuIcon(Items.RED_STAINED_GLASS_PANE, "§c-1"));
+        icons.set(11, menuIcon(Items.REDSTONE, "§c-16"));
+        icons.set(13, menuIcon(item, "§eSố lượng: §f" + amount + " §8| §aTổng: "
+            + format(unitPrice.multiply(java.math.BigInteger.valueOf(amount))) + " VND"));
+        icons.set(15, menuIcon(Items.EMERALD, "§a+16"));
+        icons.set(16, menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a+1"));
+        icons.set(22, menuIcon(Items.LIME_CONCRETE, "§aXÁC NHẬN MUA"));
+        icons.set(18, menuIcon(Items.BARRIER, "§cHỦY"));
+        openMenu(player, title + " §8- §fXÁC NHẬN", 3, icons, slot -> {
+            int next = switch (slot) {
+                case 10 -> amount - 1;
+                case 11 -> amount - 16;
+                case 15 -> amount + 16;
+                case 16 -> amount + 1;
+                default -> amount;
+            };
+            if (slot == 18) {
+                if (title.contains("SHOP")) openShopMenu(player);
+                else if (title.contains("EVENT")) openEventShopMenu(player);
+                else openAuctionMenu(player);
+            } else if (slot == 22) {
+                runPlayerCommand(player, commandBase + " " + amount);
+            } else if (slot == 10 || slot == 11 || slot == 15 || slot == 16) {
+                openPurchaseConfirm(player, title, item, commandBase, maxQuantity, unitPrice, next);
+            }
+        });
+    }
+
     private static void openShopCategory(ServerPlayerEntity player, String category) {
         List<Map.Entry<String, java.math.BigInteger>> entries = SHOP_PRICES.entrySet().stream()
             .filter(entry -> shopCategory(entry.getKey()).equals(category))
@@ -206,7 +243,13 @@ public final class KingModeServer implements ModInitializer {
             icons.add(menuIcon(item, "§e" + entry.getKey() + " §8- §a" + format(entry.getValue()) + " VND"));
         }
         openMenu(player, "§6SHOP §8- §f" + category, 6, icons, slot -> {
-            if (slot < entries.size()) runPlayerCommand(player, "shop buy " + entries.get(slot).getKey());
+            if (slot < entries.size()) {
+                Map.Entry<String, java.math.BigInteger> entry = entries.get(slot);
+                Identifier id = Identifier.tryParse(entry.getKey());
+                Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
+                openPurchaseConfirm(player, "§6SHOP", item, "shop buy " + entry.getKey(),
+                    Math.max(1, Math.min(64, item.getMaxCount())), entry.getValue());
+            }
         });
     }
 
@@ -227,7 +270,13 @@ public final class KingModeServer implements ModInitializer {
             icons.add(menuIcon(item, "§e" + eventItem.itemId + " §8- §a" + format(eventItem.price) + " VND"));
         }
         openMenu(player, "§6§lKINGMODE §8- §fEVENT SHOP", 6, icons, slot -> {
-            if (slot < items.size() && slot < 54) runPlayerCommand(player, "shop event purchase " + (slot + 1));
+            if (slot < items.size() && slot < 54) {
+                EventItem eventItem = items.get(slot);
+                Identifier id = Identifier.tryParse(eventItem.itemId);
+                Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
+                openPurchaseConfirm(player, "§6EVENT", item, "shop event purchase " + (slot + 1),
+                    Math.max(1, Math.min(64, item.getMaxCount())), eventItem.price);
+            }
         });
     }
 
@@ -256,7 +305,11 @@ public final class KingModeServer implements ModInitializer {
             icons.add(icon);
         }
         openMenu(player, "§6§lKINGMODE §8- §fAH", 6, icons, slot -> {
-            if (slot < listings.size() && slot < 54) runPlayerCommand(player, "ah buy " + listings.get(slot).id);
+            if (slot < listings.size() && slot < 54) {
+                AuctionListing listing = listings.get(slot);
+                ItemStack preview = icons.get(slot);
+                openPurchaseConfirm(player, "§6AH", preview.getItem(), "ah buy " + listing.id, 1, listing.price);
+            }
         });
     }
 
