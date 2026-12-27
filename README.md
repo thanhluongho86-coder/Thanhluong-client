@@ -2,35 +2,31 @@
 
 Server-side Fabric mod for Minecraft Java 1.21.11 (Java 21).
 
-## Initial server foundation
-- Persistent accounts in `config/kingmode-data.json`.
-- New players start with 10,000,000 VND.
-- `/balance`, `/pay <player> <amount>`.
-- Private messages: `/msg <player> <message>` and `/r <message>`.
-- Teleport requests: `/tpa <player>`, `/tpaccept`, `/tpdeny`, `/tpcancel` (requests expire after 60 seconds).
-- Online playtime is tracked and saved with player account data; account data autosaves every minute.
-- Basic persistent teams: `/team create <name>`, `/team join <name>`, `/team leave`, `/team info`.
-- `/shard` displays shard balance.
-- `/shop event` opens the player-facing event menu. Click an item to purchase; an empty shop displays “Chưa có sự kiện nào!”.
-- Owner `MEO_NE208` controls event stock with `/shop event add <item_id> <price>` and `/shop event remove <index>`, and opens/closes it with `/shop event on` and `/shop event off`. Players cannot manage stock.
-- Three home slots: `/sethome <1-3>`, `/home <1-3>`, `/delhome <1-3>`.
+## Implemented commands
+- Economy: /balance, /pay <player> <amount>; new accounts start with 10,000,000 VND and balances persist.
+- Private chat: /msg <player> <message>, /r <message>.
+- Regular shop: /shop, /shop buy <item_id> [quantity]. Owner MEO_NE208 sets prices with /shop price <item_id> <price>. The current text menu groups configured vanilla item IDs heuristically into SHARD/FOOD/GEAR/NETHER/END.
+- Event shop: /shop event; players click to purchase. Owner-only stock controls: /shop event add <item_id> <price>, /shop event remove <index>, /shop event on, /shop event off. Empty stock displays “Chưa có sự kiện nào!”.
+- System buyback: /sell sells the held stack at its configured unit price. Owner sets buyback prices with /sell price <item_id> <unit_price>.
+- Auction house: /ah to browse, click to buy; /sellmulti <total_price> lists the held stack for a single total price.
+- Homes: /sethome <1-3>, /home <1-3>, /delhome <1-3>.
+- Random teleport: /rtp searches for a safe Overworld location within 2,500 blocks of spawn.
+- Teleport requests: /tpa <player>, /tpaccept, /tpdeny, /tpcancel (requests expire after 60 seconds).
+- Teams: /team create <name>, /team invite <player>, /team accept, /team leave, /team info.
+- Shards: /shard displays the account's shard balance.
+- Playtime is tracked and account data autosaves every minute.
 
-## Remaining planned systems
-The event shop and basic TPA command systems are implemented in this development branch. The category shop (SHARD/FOOD/GEAR/NETHER/END), auction house, sell commands, RTP, team invitations/roles, full sidebar scoreboard and native inventory GUI menus are not yet complete. This is an initial development build, not the finished KingMode feature set.
+## Data files
+- config/kingmode-data.json: player accounts, VND, homes, team and statistics.
+- config/kingmode-market.json: auction listings, regular shop prices and system buyback prices.
+- config/kingmode-event-shop.json and config/kingmode-event-shop-open.txt: event shop stock and open/closed state.
+
+## Known incomplete features
+- Menus are clickable chat messages, not native Minecraft inventory GUIs.
+- The requested full sidebar scoreboard (MONEY, SHARD, KILLS, DEATHS, KEY, PLAYED, TEAM) is not implemented yet; kills and key earning logic are also not implemented.
+- The five shop sections are currently inferred from vanilla item IDs. Custom SHARD items and exact screenshot-based product catalogs/prices need the actual server item definitions and catalog.
+- Auction listings currently serialize item ID and count only; enchantments and custom item data are not retained.
+- Team leadership/roles and persistent team invitations are not implemented.
+- This branch has not yet been verified by a successful CI build.
 
 Requires Fabric Loader, Fabric API and Java 21 on the server.
-
-
-## Market commands
-- `/ah`: xem các tin đăng đấu giá; nhấn `MUA` để mua.
-- `/sellmulti <giá>`: đăng toàn bộ stack đang cầm lên `/ah` với giá tổng đã nhập.
-- `/sell`: bán stack đang cầm cho hệ thống theo giá thu mua đã cấu hình.
-- Chủ shop `MEO_NE208` cấu hình giá thu mua bằng `/sell price <item_id> <giá_mỗi_món>`.
-- Tin đăng đấu giá và bảng giá thu mua được lưu trong `config/kingmode-market.json`.
-
-## Team invitations
-- `/team invite <player>`: mời người chơi vào team hiện tại.
-- `/team accept`: chấp nhận lời mời đang chờ.
-- Tham gia team hiện yêu cầu lời mời; `/team create`, `/team leave`, `/team info` vẫn hoạt động.
-
-Lưu ý: chợ và danh sách vật phẩm hiện được hiển thị bằng tin nhắn chat có nút bấm, chưa phải giao diện inventory GUI. Các tin đăng hiện lưu ID vật phẩm và số lượng; dữ liệu thành phần tùy biến/enchants chưa được serialize.
