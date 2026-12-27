@@ -253,6 +253,62 @@ public final class KingModeServer implements ModInitializer {
                 requester.sendMessage(Text.literal(removed ? "§aĐã hủy yêu cầu TPA." : "§cBạn không có yêu cầu TPA đang chờ."));
                 return removed ? 1 : 0;
             }));
+            dispatcher.register(CommandManager.literal("team")
+                .then(CommandManager.literal("create")
+                    .then(CommandManager.argument("name", StringArgumentType.word()).executes(ctx -> {
+                        ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                        String name = StringArgumentType.getString(ctx, "name");
+                        if (!account(p).team.equals("None")) {
+                            p.sendMessage(Text.literal("§cBạn đang ở trong một team. Hãy /team leave trước."));
+                            return 0;
+                        }
+                        boolean exists = ACCOUNTS.values().stream().anyMatch(a -> a.team.equalsIgnoreCase(name));
+                        if (exists || name.length() > 16) {
+                            p.sendMessage(Text.literal("§cTên team đã tồn tại hoặc dài quá 16 ký tự."));
+                            return 0;
+                        }
+                        account(p).team = name;
+                        save();
+                        p.sendMessage(Text.literal("§aĐã tạo team " + name + "."));
+                        return 1;
+                    })))
+                .then(CommandManager.literal("join")
+                    .then(CommandManager.argument("name", StringArgumentType.word()).executes(ctx -> {
+                        ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                        String name = StringArgumentType.getString(ctx, "name");
+                        if (!account(p).team.equals("None")) {
+                            p.sendMessage(Text.literal("§cBạn đang ở trong một team. Hãy /team leave trước."));
+                            return 0;
+                        }
+                        boolean exists = ACCOUNTS.values().stream().anyMatch(a -> a.team.equalsIgnoreCase(name));
+                        if (!exists) {
+                            p.sendMessage(Text.literal("§cTeam không tồn tại."));
+                            return 0;
+                        }
+                        account(p).team = name;
+                        save();
+                        p.sendMessage(Text.literal("§aBạn đã tham gia team " + name + "."));
+                        return 1;
+                    })))
+                .then(CommandManager.literal("leave").executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    if (account(p).team.equals("None")) {
+                        p.sendMessage(Text.literal("§cBạn chưa tham gia team nào."));
+                        return 0;
+                    }
+                    String previous = account(p).team;
+                    account(p).team = "None";
+                    save();
+                    p.sendMessage(Text.literal("§aĐã rời team " + previous + "."));
+                    return 1;
+                }))
+                .then(CommandManager.literal("info").executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    String team = account(p).team;
+                    long members = team.equals("None") ? 0 : ACCOUNTS.values().stream().filter(a -> a.team.equalsIgnoreCase(team)).count();
+                    p.sendMessage(Text.literal("§6KingMode §8» §fTeam: §e" + team + (team.equals("None") ? "" : " §7(" + members + " thành viên)")));
+                    return 1;
+                })));
             dispatcher.register(CommandManager.literal("shard").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 p.sendMessage(Text.literal("§bKingMode §8» §fShard: §d" + account(p).shards));
