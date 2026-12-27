@@ -21,6 +21,14 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.inventory.SimpleInventory;
+import net.minecraft.screen.GenericContainerScreenHandler;
+import net.minecraft.screen.ScreenHandlerType;
+import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
+import net.minecraft.screen.slot.SlotActionType;
+import net.minecraft.entity.player.PlayerEntity;
+import java.util.function.IntConsumer;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 import net.minecraft.scoreboard.Scoreboard;
@@ -126,6 +134,61 @@ public final class KingModeServer implements ModInitializer {
                 "km_line_" + i, objective.getName(), lines.length - i,
                 java.util.Optional.of(Text.literal(lines[i])), java.util.Optional.empty()));
         }
+    }
+
+    private static void openMenu(ServerPlayerEntity player, String title, int rows, List<ItemStack> icons, IntConsumer onClick) {
+        int size = rows * 9;
+        SimpleInventory menuInventory = new SimpleInventory(size);
+        for (int i = 0; i < Math.min(size, icons.size()); i++) {
+            ItemStack icon = icons.get(i);
+            if (icon != null && !icon.isEmpty()) menuInventory.setStack(i, icon);
+        }
+        ScreenHandlerType<?> type = switch (rows) {
+            case 1 -> ScreenHandlerType.GENERIC_9X1;
+            case 2 -> ScreenHandlerType.GENERIC_9X2;
+            case 3 -> ScreenHandlerType.GENERIC_9X3;
+            case 4 -> ScreenHandlerType.GENERIC_9X4;
+            case 5 -> ScreenHandlerType.GENERIC_9X5;
+            default -> ScreenHandlerType.GENERIC_9X6;
+        };
+        player.openHandledScreen(new SimpleNamedScreenHandlerFactory((syncId, playerInventory, p) ->
+            new GenericContainerScreenHandler(type, syncId, playerInventory, menuInventory, rows) {
+                @Override public void onSlotClick(int slotIndex, int button, SlotActionType actionType, PlayerEntity clicker) {
+                    if (slotIndex >= 0 && slotIndex < size && button == 0 && actionType == SlotActionType.PICKUP
+                            && clicker instanceof ServerPlayerEntity serverPlayer) {
+                        onClick.accept(slotIndex);
+                    }
+                }
+                @Override public ItemStack quickMove(PlayerEntity clicker, int slot) { return ItemStack.EMPTY; }
+            }, Text.literal(title)));
+    }
+
+    private static ItemStack menuIcon(net.minecraft.item.Item item, String name) {
+        ItemStack stack = new ItemStack(item);
+        stack.setCustomName(Text.literal(name));
+        return stack;
+    }
+
+    private static void openHomeMenu(ServerPlayerEntity player) {
+        Account data = account(player);
+        List<ItemStack> icons = new ArrayList<>();
+        for (int i = 1; i <= 3; i++) {
+            boolean saved = data.homes.containsKey("home" + i);
+            icons.add(menuIcon(saved ? Items.YELLOW_BED : Items.RED_BED,
+                (saved ? "§eNhà " : "§cÔ trống ") + i));
+        }
+        openMenu(player, "§6§lKINGMODE §8- §fHOME", 1, icons, slot -> {
+            int home = slot + 1;
+            double[] pos = account(player).homes.get("home" + home);
+            if (pos == null) {
+                player.sendMessage(Text.literal("§cÔ nhà số " + home + " chưa được lưu."));
+                return;
+            }
+            player.closeHandledScreen();
+            player.teleport(server.getWorld(player.getEntityWorld().getRegistryKey()), pos[0], pos[1], pos[2],
+                java.util.Set.of(), (float)pos[3], (float)pos[4], false);
+            player.sendMessage(Text.literal("§aĐã dịch chuyển về nhà số " + home + "."));
+        });
     }
 
     private static String formatPlaytime(long seconds) {
@@ -692,6 +755,10 @@ public final class KingModeServer implements ModInitializer {
                     return 1;
                 })));
             dispatcher.register(CommandManager.literal("home")
+                .executes(ctx -> {
+                    openHomeMenu(ctx.getSource().getPlayerOrThrow());
+                    return 1;
+                })
                 .then(CommandManager.argument("slot", LongArgumentType.longArg(1, 3)).executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     long slot = LongArgumentType.getLong(ctx, "slot");
