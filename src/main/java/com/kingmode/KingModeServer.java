@@ -524,6 +524,18 @@ public final class KingModeServer implements ModInitializer {
         } catch (Exception e) { System.err.println("[KingMode] Could not save market: " + e.getMessage()); }
     }
 
+    private static boolean canFit(ServerPlayerEntity player, Item item, int count) {
+        int capacity = 0;
+        ItemStack probe = new ItemStack(item);
+        for (int slot = 0; slot < player.getInventory().size(); slot++) {
+            ItemStack existing = player.getInventory().getStack(slot);
+            if (existing.isEmpty()) capacity += item.getMaxCount();
+            else if (ItemStack.canCombine(existing, probe)) capacity += Math.max(0, existing.getMaxCount() - existing.getCount());
+            if (capacity >= count) return true;
+        }
+        return false;
+    }
+
     private static int buyShopItem(ServerPlayerEntity player, String id, long quantity) {
         Identifier identifier = Identifier.tryParse(id);
         Item item = identifier == null ? null : Registries.ITEM.get(identifier);
@@ -537,11 +549,12 @@ public final class KingModeServer implements ModInitializer {
         catch (ArithmeticException ex) { player.sendMessage(Text.literal("§cTổng giá quá lớn.")); return 0; }
         Account a = account(player);
         if (a.money < total) { player.sendMessage(Text.literal("§cKhông đủ tiền. Cần " + format(total) + " VND.")); return 0; }
-        ItemStack stack = new ItemStack(item, (int) quantity);
-        if (!player.getInventory().insertStack(stack) || !stack.isEmpty()) {
+        if (!canFit(player, item, (int) quantity)) {
             player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền."));
             return 0;
         }
+        ItemStack stack = new ItemStack(item, (int) quantity);
+        player.getInventory().insertStack(stack);
         a.money -= total;
         save();
         player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + id + " với giá " + format(total) + " VND."));
