@@ -41,6 +41,7 @@ import net.minecraft.network.packet.s2c.play.ScoreboardDisplayS2CPacket;
 import net.minecraft.network.packet.s2c.play.ScoreboardScoreUpdateS2CPacket;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import java.lang.reflect.Type;
