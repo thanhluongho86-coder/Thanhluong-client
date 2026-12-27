@@ -39,6 +39,8 @@ public final class KingModeServer implements ModInitializer {
     private static boolean eventShopOpen = true;
     private static final String EVENT_SHOP_OWNER = "MEO_NE208";
     private static final Map<UUID, TeleportRequest> TPA_REQUESTS = new ConcurrentHashMap<>();
+    private static final List<AuctionListing> AUCTION_LISTINGS = new ArrayList<>();
+    private static final Map<String, Long> SELL_PRICES = new ConcurrentHashMap<>();
     private static long playtimeTickCounter = 0L;
     private static long autosaveTickCounter = 0L;
 
@@ -52,6 +54,19 @@ public final class KingModeServer implements ModInitializer {
         String itemId;
         long price;
         EventItem(String itemId, long price) { this.itemId = itemId; this.price = price; }
+    }
+
+    private static final class AuctionListing {
+        String id;
+        String itemId;
+        int count;
+        long price;
+        String sellerUuid;
+        String sellerName;
+        AuctionListing(String id, String itemId, int count, long price, String sellerUuid, String sellerName) {
+            this.id = id; this.itemId = itemId; this.count = count; this.price = price;
+            this.sellerUuid = sellerUuid; this.sellerName = sellerName;
+        }
     }
 
     private static final class Account {
@@ -72,8 +87,8 @@ public final class KingModeServer implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); });
-        ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); TPA_REQUESTS.clear(); });
+        ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); loadMarket(); });
+        ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); saveMarket(); TPA_REQUESTS.clear(); });
         ServerTickEvents.END_SERVER_TICK.register(s -> { TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis()); if (++playtimeTickCounter >= 20L) { playtimeTickCounter = 0L; for (ServerPlayerEntity online : s.getPlayerManager().getPlayerList()) { account(online).playedSeconds++; } } if (++autosaveTickCounter >= 1200L) { autosaveTickCounter = 0L; save(); } });
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
             account(newPlayer).deaths++;
@@ -309,6 +324,99 @@ public final class KingModeServer implements ModInitializer {
                     p.sendMessage(Text.literal("§6KingMode §8» §fTeam: §e" + team + (team.equals("None") ? "" : " §7(" + members + " thành viên)")));
                     return 1;
                 })));
+            dispatcher.register(CommandManager.literal("sellmulti")
+                .then(CommandManager.argument("price", LongArgumentType.longArg(1)).executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    ItemStack held = p.getMainHandStack();
+                    if (held.isEmpty()) { p.sendMessage(Text.literal("§cBạn cần cầm vật phẩm muốn đăng bán.")); return 0; }
+                    Identifier itemId = Registries.ITEM.getId(held.getItem());
+                    AuctionListing listing = new AuctionListing(UUID.randomUUID().toString(), itemId.toString(), held.getCount(),
+                        LongArgumentType.getLong(ctx, "price"), p.getUuidAsString(), p.getName().getString());
+                    AUCTION_LISTINGS.add(listing);
+                    held.decrement(held.getCount());
+                    saveMarket();
+                    p.sendMessage(Text.literal("§aĐã đăng " + listing.count + "x " + listing.itemId + " lên /ah với giá tổng " + format(listing.price) + " VND."));
+                    return 1;
+                })));
+            dispatcher.register(CommandManager.literal("ah")
+                .executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    if (AUCTION_LISTINGS.isEmpty()) { p.sendMessage(Text.literal("§eHiện chưa có món đồ nào được đăng bán.")); return 1; }
+                    p.sendMessage(Text.literal("§6§lKINGMODE §eAUCTION HOUSE"));
+                    for (AuctionListing listing : new ArrayList<>(AUCTION_LISTINGS)) {
+                        Text row = Text.literal("§e" + listing.count + "x §f" + listing.itemId + " §8| §a" + format(listing.price) + " VND §8| §7" + listing.sellerName + " §8[§aMUA§8]")
+                            .styled(style -> style.withClickEvent(new net.minecraft.text.ClickEvent.RunCommand("/ah buy " + listing.id)));
+                        p.sendMessage(row);
+                    }
+                    return 1;
+                })
+                .then(CommandManager.literal("buy")
+                    .then(CommandManager.argument("id", StringArgumentType.word()).executes(ctx -> {
+                        ServerPlayerEntity buyer = ctx.getSource().getPlayerOrThrow();
+                        String id = StringArgumentType.getString(ctx, "id");
+                        AuctionListing listing = AUCTION_LISTINGS.stream().filter(x -> x.id.equals(id)).findFirst().orElse(null);
+                        if (listing == null) { buyer.sendMessage(Text.literal("§cTin đăng không còn tồn tại.")); return 0; }
+                        if (listing.sellerUuid.equals(buyer.getUuidAsString())) { buyer.sendMessage(Text.literal("§cBạn không thể mua món đồ do chính mình đăng.")); return 0; }
+                        Account buyerAccount = account(buyer);
+                        if (buyerAccount.money < listing.price) { buyer.sendMessage(Text.literal("§cBạn không đủ tiền để mua món đồ này.")); return 0; }
+                        Identifier itemIdentifier = Identifier.tryParse(listing.itemId);
+                        Item item = itemIdentifier == null ? null : Registries.ITEM.get(itemIdentifier);
+                        if (item == null || item == net.minecraft.item.Items.AIR || listing.count < 1 || listing.count > item.getMaxCount()) {
+                            buyer.sendMessage(Text.literal("§cVật phẩm trong tin đăng không hợp lệ; hãy báo quản trị viên.")); return 0;
+                        }
+                        ItemStack purchased = new ItemStack(item, listing.count);
+                        if (buyer.getInventory().getEmptySlot() < 0) { buyer.sendMessage(Text.literal("§cTúi đồ cần một ô trống. Bạn chưa bị trừ tiền.")); return 0; }
+                        if (buyerAccount.money - listing.price < 0) return 0;
+                        Account sellerAccount;
+                        try { sellerAccount = ACCOUNTS.computeIfAbsent(UUID.fromString(listing.sellerUuid), ignored -> new Account()); }
+                        catch (IllegalArgumentException ex) { buyer.sendMessage(Text.literal("§cKhông xác định được người bán.")); return 0; }
+                        if (Long.MAX_VALUE - sellerAccount.money < listing.price) { buyer.sendMessage(Text.literal("§cSố dư người bán vượt giới hạn giao dịch.")); return 0; }
+                        if (!buyer.getInventory().insertStack(purchased) || !purchased.isEmpty()) {
+                            buyer.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền.")); return 0;
+                        }
+                        buyerAccount.money -= listing.price;
+                        sellerAccount.money += listing.price;
+                        AUCTION_LISTINGS.remove(listing);
+                        save(); saveMarket();
+                        buyer.sendMessage(Text.literal("§aĐã mua thành công với giá " + format(listing.price) + " VND."));
+                        ServerPlayerEntity seller = server.getPlayerManager().getPlayer(UUID.fromString(listing.sellerUuid));
+                        if (seller != null) seller.sendMessage(Text.literal("§aMón đồ của bạn đã được bán. Bạn nhận " + format(listing.price) + " VND."));
+                        return 1;
+                    }))));
+            dispatcher.register(CommandManager.literal("sell")
+                .executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    ItemStack held = p.getMainHandStack();
+                    if (held.isEmpty()) { p.sendMessage(Text.literal("§cBạn cần cầm vật phẩm muốn bán.")); return 0; }
+                    String itemId = Registries.ITEM.getId(held.getItem()).toString();
+                    Long unitPrice = SELL_PRICES.get(itemId);
+                    if (unitPrice == null) { p.sendMessage(Text.literal("§cHệ thống không thu mua vật phẩm này.")); return 0; }
+                    long total;
+                    try { total = Math.multiplyExact(unitPrice, held.getCount()); }
+                    catch (ArithmeticException ex) { p.sendMessage(Text.literal("§cGiá trị giao dịch quá lớn.")); return 0; }
+                    Account a = account(p);
+                    if (Long.MAX_VALUE - a.money < total) { p.sendMessage(Text.literal("§cSố dư vượt giới hạn.")); return 0; }
+                    int count = held.getCount();
+                    held.decrement(count);
+                    a.money += total;
+                    save();
+                    p.sendMessage(Text.literal("§aĐã bán " + count + "x " + itemId + " cho hệ thống, nhận " + format(total) + " VND."));
+                    return 1;
+                })
+                .then(CommandManager.literal("price")
+                    .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
+                    .then(CommandManager.argument("item_id", StringArgumentType.word())
+                        .then(CommandManager.argument("price", LongArgumentType.longArg(1)).executes(ctx -> {
+                            String rawId = StringArgumentType.getString(ctx, "item_id");
+                            Identifier identifier = Identifier.tryParse(rawId);
+                            Item item = identifier == null ? null : Registries.ITEM.get(identifier);
+                            if (item == null || item == net.minecraft.item.Items.AIR) { ctx.getSource().sendError(Text.literal("Item ID không hợp lệ.")); return 0; }
+                            SELL_PRICES.put(item.getTranslationKey().replace("item.minecraft.", "minecraft:"), LongArgumentType.getLong(ctx, "price"));
+                            SELL_PRICES.put(Registries.ITEM.getId(item).toString(), LongArgumentType.getLong(ctx, "price"));
+                            saveMarket();
+                            ctx.getSource().sendFeedback(() -> Text.literal("§aĐã đặt giá thu mua " + rawId + ": " + format(LongArgumentType.getLong(ctx, "price")) + " VND mỗi món."), true);
+                            return 1;
+                        })))));
             dispatcher.register(CommandManager.literal("shard").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 p.sendMessage(Text.literal("§bKingMode §8» §fShard: §d" + account(p).shards));
@@ -343,6 +451,35 @@ public final class KingModeServer implements ModInitializer {
         });
     }
 
+
+    private static Path marketFile() { return server.getRunDirectory().resolve("config/kingmode-market.json"); }
+    private static synchronized void loadMarket() {
+        try {
+            Path file = marketFile();
+            Files.createDirectories(file.getParent());
+            if (Files.exists(file)) {
+                com.google.gson.JsonObject root = com.google.gson.JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+                if (root.has("listings")) {
+                    List<AuctionListing> loaded = GSON.fromJson(root.get("listings"), new TypeToken<List<AuctionListing>>(){}.getType());
+                    AUCTION_LISTINGS.clear(); if (loaded != null) AUCTION_LISTINGS.addAll(loaded);
+                }
+                if (root.has("sellPrices")) {
+                    Map<String, Long> loadedPrices = GSON.fromJson(root.get("sellPrices"), new TypeToken<Map<String, Long>>(){}.getType());
+                    SELL_PRICES.clear(); if (loadedPrices != null) SELL_PRICES.putAll(loadedPrices);
+                }
+            }
+        } catch (Exception e) { System.err.println("[KingMode] Could not load market: " + e.getMessage()); }
+    }
+    private static synchronized void saveMarket() {
+        if (server == null) return;
+        try {
+            Path file = marketFile(); Files.createDirectories(file.getParent());
+            com.google.gson.JsonObject root = new com.google.gson.JsonObject();
+            root.add("listings", GSON.toJsonTree(AUCTION_LISTINGS));
+            root.add("sellPrices", GSON.toJsonTree(SELL_PRICES));
+            Files.writeString(file, GSON.toJson(root));
+        } catch (Exception e) { System.err.println("[KingMode] Could not save market: " + e.getMessage()); }
+    }
 
     private static int buyEventItem(ServerPlayerEntity player, long index, long quantity) {
         if (!eventShopOpen) { player.sendMessage(Text.literal("§cShop event hiện đang đóng cửa.")); return 0; }
