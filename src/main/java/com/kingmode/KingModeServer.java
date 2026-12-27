@@ -429,7 +429,11 @@ public final class KingModeServer implements ModInitializer {
                     AuctionListing listing = new AuctionListing(UUID.randomUUID().toString(), itemId.toString(), held.getCount(),
                         listingPrice, p.getUuidAsString(), p.getName().getString());
                     AUCTION_LISTINGS.add(listing);
-                    saveMarket();
+                    if (!saveMarket()) {
+                        AUCTION_LISTINGS.remove(listing);
+                        p.sendMessage(Text.literal("§cKhông lưu được tin đăng. Vật phẩm vẫn ở trong túi đồ của bạn."));
+                        return 0;
+                    }
                     held.decrement(listing.count);
                     p.sendMessage(Text.literal("§aĐã đăng " + listing.count + "x " + listing.itemId + " lên /ah với giá tổng " + format(listing.price) + " VND."));
                     return 1;
@@ -624,16 +628,20 @@ public final class KingModeServer implements ModInitializer {
             }
         } catch (Exception e) { System.err.println("[KingMode] Could not load market: " + e.getMessage()); }
     }
-    private static synchronized void saveMarket() {
-        if (server == null) return;
+    private static synchronized boolean saveMarket() {
+        if (server == null) return false;
         try {
             Path file = marketFile(); Files.createDirectories(file.getParent());
             com.google.gson.JsonObject root = new com.google.gson.JsonObject();
             root.add("listings", GSON.toJsonTree(AUCTION_LISTINGS));
             root.add("sellPrices", GSON.toJsonTree(SELL_PRICES));
             root.add("shopPrices", GSON.toJsonTree(SHOP_PRICES));
-            Files.writeString(file, GSON.toJson(root));
-        } catch (Exception e) { System.err.println("[KingMode] Could not save market: " + e.getMessage()); }
+            Path temp = file.resolveSibling(file.getFileName().toString() + ".tmp");
+            Files.writeString(temp, GSON.toJson(root));
+            try { Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE); }
+            catch (java.nio.file.AtomicMoveNotSupportedException ex) { Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
+            return true;
+        } catch (Exception e) { System.err.println("[KingMode] Could not save market: " + e.getMessage()); return false; }
     }
 
     private static boolean canFit(ServerPlayerEntity player, Item item, int count) {
