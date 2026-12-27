@@ -159,7 +159,7 @@ public final class KingModeServer implements ModInitializer {
                                     return 1;
                                 }))))
                     .then(CommandManager.literal("remove")
-                        .requires(src -> src.getName().equalsIgnoreCase("MEO_NE208"))
+                        .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                         .then(CommandManager.argument("index", LongArgumentType.longArg(1))
                             .executes(ctx -> {
                                 int index = (int) LongArgumentType.getLong(ctx, "index") - 1;
@@ -214,6 +214,7 @@ public final class KingModeServer implements ModInitializer {
 
 
     private static int buyEventItem(ServerPlayerEntity player, long index, long quantity) {
+        if (!eventShopOpen) { player.sendMessage(Text.literal("§cShop event hiện đang đóng cửa.")); return 0; }
         int i = (int) index - 1;
         if (i < 0 || i >= EVENT_ITEMS.size()) {
             player.sendMessage(Text.literal("§cVật phẩm không tồn tại."));
