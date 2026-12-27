@@ -164,9 +164,20 @@ public final class KingModeServer implements ModInitializer {
                     if (SHOP_PRICES.isEmpty()) {
                         p.sendMessage(Text.literal("§eShop hiện chưa có vật phẩm."));
                     } else {
-                        p.sendMessage(Text.literal("§7Danh sách vật phẩm (bấm MUA để mua):"));
-                        SHOP_PRICES.forEach((id, price) -> p.sendMessage(Text.literal("§f" + id + " §8- §a" + format(price) + " VND §8[§aMUA§8]")
-                            .styled(style -> style.withClickEvent(new net.minecraft.text.ClickEvent.RunCommand("/shop buy " + id)))));
+                        p.sendMessage(Text.literal("§7Danh mục vật phẩm (bấm MUA để mua):"));
+                        for (String category : List.of("SHARD", "FOOD", "GEAR", "NETHER", "END")) {
+                            List<Map.Entry<String, Long>> entries = SHOP_PRICES.entrySet().stream()
+                                .filter(entry -> shopCategory(entry.getKey()).equals(category))
+                                .sorted(Map.Entry.comparingByKey()).toList();
+                            if (!entries.isEmpty()) {
+                                p.sendMessage(Text.literal("§6§l" + category));
+                                for (Map.Entry<String, Long> entry : entries) {
+                                    String id = entry.getKey();
+                                    p.sendMessage(Text.literal("§f" + id + " §8- §a" + format(entry.getValue()) + " VND §8[§aMUA§8]")
+                                        .styled(style -> style.withClickEvent(new net.minecraft.text.ClickEvent.RunCommand("/shop buy " + id))));
+                                }
+                            }
+                        }
                     }
                     return 1;
                 })
@@ -558,6 +569,15 @@ public final class KingModeServer implements ModInitializer {
             if (capacity >= count) return true;
         }
         return false;
+    }
+
+    private static String shopCategory(String id) {
+        String key = id.toLowerCase(java.util.Locale.ROOT);
+        if (key.contains("shard")) return "SHARD";
+        if (key.contains("nether") || key.contains("blaze") || key.contains("quartz") || key.contains("ancient_debris") || key.contains("crimson") || key.contains("warped") || key.contains("ghast")) return "NETHER";
+        if (key.contains("end") || key.contains("ender") || key.contains("shulker") || key.contains("chorus") || key.contains("dragon")) return "END";
+        if (key.contains("bread") || key.contains("beef") || key.contains("pork") || key.contains("chicken") || key.contains("mutton") || key.contains("rabbit") || key.contains("fish") || key.contains("stew") || key.contains("apple") || key.contains("carrot") || key.contains("potato") || key.contains("melon") || key.contains("cookie") || key.contains("cake") || key.contains("pie")) return "FOOD";
+        return "GEAR";
     }
 
     private static int buyShopItem(ServerPlayerEntity player, String id, long quantity) {
