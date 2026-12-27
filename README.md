@@ -3,12 +3,12 @@
 Server-side Fabric mod for Minecraft Java 1.21.11 (Java 21).
 
 ## Implemented commands
-- Economy: /balance, /pay <player> <amount>; new accounts start with 10,000,000 VND and balances persist.
+- Economy: /balance, /pay <player> <amount>; new accounts start with 10,000,000 VND and balances persist using arbitrary-precision integers (no configured VND cap).
 - Private chat: /msg <player> <message>, /r <message>.
-- Regular shop: /shop, /shop buy <item_id> [quantity]. Owner MEO_NE208 sets prices with /shop price <item_id> <price>. The current text menu groups configured vanilla item IDs heuristically into SHARD/FOOD/GEAR/NETHER/END.
-- Event shop: /shop event; players click to purchase. Owner-only stock controls: /shop event add <item_id> <price>, /shop event remove <index>, /shop event on, /shop event off. Empty stock displays “Chưa có sự kiện nào!”.
-- System buyback: /sell sells the held stack at its configured unit price. Owner sets buyback prices with /sell price <item_id> <unit_price>.
-- Auction house: /ah to browse, click to buy; /sellmulti <total_price> lists the held stack for a single total price.
+- Regular shop: /shop, /shop buy <item_id> [quantity]. Owner MEO_NE208 sets arbitrary-size positive integer prices with /shop price <item_id> <price>. The current text menu groups configured vanilla item IDs heuristically into SHARD/FOOD/GEAR/NETHER/END.
+- Event shop: /shop event; players click to purchase. Owner-only stock controls (arbitrary-size positive integer prices): /shop event add <item_id> <price>, /shop event remove <index>, /shop event on, /shop event off. Empty stock displays “Chưa có sự kiện nào!”.
+- System buyback: /sell sells the held stack at its configured unit price. Owner sets arbitrary-size buyback prices with /sell price <item_id> <unit_price>.
+- Auction house: /ah to browse, click to buy; /sellmulti <total_price> lists the held stack for a single total price (arbitrary-size positive integer).
 - Homes: /sethome <1-3>, /home <1-3>, /delhome <1-3>.
 - Random teleport: /rtp searches for a safe Overworld location within 2,500 blocks of spawn.
 - Teleport requests: /tpa <player>, /tpaccept, /tpdeny, /tpcancel (requests expire after 60 seconds).
@@ -29,6 +29,6 @@ Server-side Fabric mod for Minecraft Java 1.21.11 (Java 21).
 - The five shop sections are currently inferred from vanilla item IDs. Custom SHARD items and exact screenshot-based product catalogs/prices need the actual server item definitions and catalog.
 - Auction listings currently serialize item ID and count only; enchantments and custom item data are not retained.
 - Team leadership/roles and persistent team invitations are not implemented.
-- This branch has not yet been verified by a successful CI build.
+- This branch is awaiting a successful CI build after the recent unlimited-currency changes.
 
 Requires Fabric Loader, Fabric API and Java 21 on the server.
