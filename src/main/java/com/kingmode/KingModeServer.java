@@ -315,13 +315,19 @@ public final class KingModeServer implements ModInitializer {
                 Item item = itemId == null ? Items.BARRIER : Registries.ITEM.get(itemId);
                 icon = new ItemStack(item, Math.max(1, Math.min(64, listing.count)));
             }
-            icon.set(DataComponentTypes.CUSTOM_NAME, Text.literal("§e" + listing.count + "x " + listing.itemId
-                + " §8- §a" + format(listing.price) + " VND §8(" + listing.sellerName + ")"));
+            boolean ownListing = listing.sellerUuid.equals(player.getUuidAsString());
+            icon.set(DataComponentTypes.CUSTOM_NAME, Text.literal((ownListing ? "§c[HỦY] " : "§e")
+                + listing.count + "x " + listing.itemId + " §8- §a" + format(listing.price)
+                + " VND §8(" + listing.sellerName + ")"));
             icons.add(icon);
         }
         openMenu(player, "§6§lKINGMODE §8- §fAH", 6, icons, slot -> {
             if (slot < listings.size() && slot < 54) {
                 AuctionListing listing = listings.get(slot);
+                if (listing.sellerUuid.equals(player.getUuidAsString())) {
+                    runPlayerCommand(player, "ah cancel " + listing.id);
+                    return;
+                }
                 ItemStack preview = icons.get(slot);
                 openPurchaseConfirm(player, "§6AH", preview.getItem(), "ah buy " + listing.id, 1, listing.price);
             }
@@ -340,7 +346,7 @@ public final class KingModeServer implements ModInitializer {
             ItemStack stack = player.getInventory().getStack(slot);
             if (stack.isEmpty()) continue;
             String itemId = Registries.ITEM.getId(stack.getItem()).toString();
-            java.math.BigInteger unitPrice = SELL_PRICES.get(itemId);
+            java.math.BigInteger unitPrice = getSellUnitPrice(stack);
             if (unitPrice == null || unitPrice.signum() <= 0) continue;
             inventorySlots.add(slot);
             ItemStack icon = stack.copy();
@@ -358,7 +364,7 @@ public final class KingModeServer implements ModInitializer {
             ItemStack held = player.getInventory().getStack(inventorySlots.get(slot));
             if (held.isEmpty()) { player.sendMessage(Text.literal("§cVật phẩm không còn trong túi đồ.")); return; }
             String itemId = Registries.ITEM.getId(held.getItem()).toString();
-            java.math.BigInteger unitPrice = SELL_PRICES.get(itemId);
+            java.math.BigInteger unitPrice = getSellUnitPrice(held);
             if (unitPrice == null || unitPrice.signum() <= 0) return;
             int count = held.getCount();
             java.math.BigInteger total = unitPrice.multiply(java.math.BigInteger.valueOf(count));
@@ -772,6 +778,43 @@ public final class KingModeServer implements ModInitializer {
                     openAuctionMenu(ctx.getSource().getPlayerOrThrow());
                     return 1;
                 })
+                .then(CommandManager.literal("cancel")
+                    .then(CommandManager.argument("id", StringArgumentType.word()).executes(ctx -> {
+                        ServerPlayerEntity owner = ctx.getSource().getPlayerOrThrow();
+                        String id = StringArgumentType.getString(ctx, "id");
+                        AuctionListing listing = AUCTION_LISTINGS.stream().filter(x -> x.id.equals(id)).findFirst().orElse(null);
+                        if (listing == null) { owner.sendMessage(Text.literal("§cĐơn AH không còn tồn tại.")); return 0; }
+                        if (!listing.sellerUuid.equals(owner.getUuidAsString())) {
+                            owner.sendMessage(Text.literal("§cBạn chỉ có thể hủy đơn do chính mình đăng.")); return 0;
+                        }
+                        ItemStack refund;
+                        try {
+                            refund = listing.itemData == null || listing.itemData.isBlank()
+                                ? new ItemStack(Registries.ITEM.get(Identifier.tryParse(listing.itemId)), listing.count)
+                                : ItemStack.CODEC.parse(RegistryOps.of(JsonOps.INSTANCE, server.getRegistryManager()),
+                                    JsonParser.parseString(listing.itemData)).getOrThrow();
+                        } catch (Exception ex) {
+                            owner.sendMessage(Text.literal("§cKhông đọc được dữ liệu vật phẩm; đơn vẫn được giữ nguyên.")); return 0;
+                        }
+                        if (refund.isEmpty() || !canFit(owner, refund.getItem(), refund.getCount())) {
+                            owner.sendMessage(Text.literal("§cTúi đồ không đủ chỗ để nhận lại vật phẩm.")); return 0;
+                        }
+                        AUCTION_LISTINGS.remove(listing);
+                        if (!saveMarket()) {
+                            AUCTION_LISTINGS.add(listing);
+                            owner.sendMessage(Text.literal("§cKhông lưu được thao tác hủy; đơn vẫn còn."));
+                            return 0;
+                        }
+                        ItemStack delivery = refund.copy();
+                        if (!owner.getInventory().insertStack(delivery) || !delivery.isEmpty()) {
+                            AUCTION_LISTINGS.add(listing);
+                            saveMarket();
+                            owner.sendMessage(Text.literal("§cKhông thể trả vật phẩm; đơn đã được khôi phục."));
+                            return 0;
+                        }
+                        owner.sendMessage(Text.literal("§aĐã hủy đơn AH và trả lại " + listing.count + "x " + listing.itemId + "."));
+                        return 1;
+                    })))
                 .then(CommandManager.literal("buy")
                     .then(CommandManager.argument("id", StringArgumentType.word()).executes(ctx -> {
                         ServerPlayerEntity buyer = ctx.getSource().getPlayerOrThrow();
@@ -847,8 +890,8 @@ public final class KingModeServer implements ModInitializer {
                     ItemStack held = p.getMainHandStack();
                     if (held.isEmpty()) { p.sendMessage(Text.literal("§cBạn cần cầm vật phẩm muốn bán.")); return 0; }
                     String itemId = Registries.ITEM.getId(held.getItem()).toString();
-                    java.math.BigInteger unitPrice = SELL_PRICES.get(itemId);
-                    if (unitPrice == null) { p.sendMessage(Text.literal("§cHệ thống không thu mua vật phẩm này.")); return 0; }
+                    java.math.BigInteger unitPrice = getSellUnitPrice(held);
+                    if (unitPrice == null) { p.sendMessage(Text.literal("§cKhông thể bán vật phẩm này.")); return 0; }
                     java.math.BigInteger total = unitPrice.multiply(java.math.BigInteger.valueOf(held.getCount()));
                     Account a = account(p);
                     
@@ -1029,7 +1072,7 @@ public final class KingModeServer implements ModInitializer {
             Map.entry("minecraft:cooked_chicken", java.math.BigInteger.valueOf(8_000)),
             Map.entry("minecraft:cooked_beef", java.math.BigInteger.valueOf(10_000)),
             Map.entry("minecraft:golden_carrot", java.math.BigInteger.valueOf(25_000)),
-            Map.entry("minecraft:golden_apple", java.math.BigInteger.valueOf(100_000)),
+            Map.entry("minecraft:golden_apple", java.math.BigInteger.valueOf(2_500)),
             // GEAR
             Map.entry("minecraft:obsidian", java.math.BigInteger.valueOf(10_000)),
             Map.entry("minecraft:nether_star", java.math.BigInteger.valueOf(3_500)),
@@ -1037,6 +1080,8 @@ public final class KingModeServer implements ModInitializer {
             Map.entry("minecraft:glowstone", java.math.BigInteger.valueOf(4_000)),
             Map.entry("minecraft:totem_of_undying", java.math.BigInteger.valueOf(3_500)),
             Map.entry("minecraft:ender_pearl", java.math.BigInteger.valueOf(7_000)),
+            Map.entry("minecraft:ender_chest", java.math.BigInteger.valueOf(25_000)),
+            Map.entry("minecraft:shulker_box", java.math.BigInteger.valueOf(15_000)),
             Map.entry("minecraft:experience_bottle", java.math.BigInteger.valueOf(5_000)),
             Map.entry("minecraft:arrow", java.math.BigInteger.valueOf(500)),
             // NETHER
@@ -1208,6 +1253,21 @@ public final class KingModeServer implements ModInitializer {
             try { Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE); }
             catch (java.nio.file.AtomicMoveNotSupportedException ex) { Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
         } catch (Exception e) { System.err.println("[KingMode] Could not save event shop: " + e.getMessage()); }
+    }
+
+    private static java.math.BigInteger getSellUnitPrice(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || stack.getItem() == Items.AIR) return null;
+        String id = Registries.ITEM.getId(stack.getItem()).toString();
+        java.math.BigInteger configured = SELL_PRICES.get(id);
+        if (configured != null && configured.signum() > 0) return configured;
+        String key = id.toLowerCase(java.util.Locale.ROOT);
+        if (key.contains("netherite") || key.contains("elytra") || key.contains("totem") || key.contains("dragon_egg")) return java.math.BigInteger.valueOf(25_000);
+        if (key.contains("diamond") || key.contains("emerald") || key.contains("ancient_debris") || key.contains("nether_star")) return java.math.BigInteger.valueOf(5_000);
+        if (key.contains("gold") || key.contains("iron") || key.contains("amethyst") || key.contains("ender") || key.contains("shulker")) return java.math.BigInteger.valueOf(1_000);
+        if (key.contains("copper") || key.contains("redstone") || key.contains("lapis") || key.contains("quartz") || key.contains("blaze")) return java.math.BigInteger.valueOf(300);
+        if (key.contains("stone") || key.contains("wood") || key.contains("log") || key.contains("planks") || key.contains("dirt") || key.contains("sand") || key.contains("gravel")) return java.math.BigInteger.valueOf(50);
+        if (key.contains("air") || key.contains("barrier") || key.contains("command_block") || key.contains("structure_void")) return null;
+        return java.math.BigInteger.valueOf(100);
     }
 
     private static java.math.BigInteger parsePositiveMoney(String raw) { try { java.math.BigInteger n = new java.math.BigInteger(raw); return n.signum() > 0 ? n : null; } catch (NumberFormatException ex) { return null; } }
