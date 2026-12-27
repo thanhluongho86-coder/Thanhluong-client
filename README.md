@@ -1,22 +1,16 @@
-# Thanhluong Client — source v0.2
+# KingMode Server
 
-Target: Minecraft Java 1.21.11, Fabric Loader 0.18.4, Fabric API 0.141.3+1.21.11, Yarn 1.21.11+build.4, Java 21.
+Server-side Fabric mod for Minecraft Java 1.21.11 (Java 21).
 
-## Implemented in this source revision
-- J key opens the client menu.
-- Menu buttons with ON/OFF state for the six planned features.
-- Auto Totem attempts to move a Totem of Undying from inventory to offhand when the offhand is empty.
-- Health Display shows current/max health in the action bar.
-- FPS Booster lowers view distance to at most 8 while enabled, then restores the prior value.
-- Fly enables flight only in singleplayer and restores the previous ability flags when disabled.
+## Initial server foundation
+- Persistent accounts in `config/kingmode-data.json`.
+- New players start with 10,000,000 VND.
+- `/balance`, `/pay <player> <amount>`.
+- Private messages: `/msg <player> <message>` and `/r <message>`.
+- `/shard` displays shard balance.
+- Three home slots: `/sethome <1-3>`, `/home <1-3>`, `/delhome <1-3>`.
 
-## Not implemented yet
-- Chest ESP and Item ESP currently have toggle state only; they do not render outlines/highlights yet.
-- Pixel Cat icon/visual theme and settings page are not included yet.
-- Multiplayer flight is not enabled; a server controls player abilities.
+## Remaining planned systems
+Shop categories and event shop, auction house, sell commands, RTP, TPA, teams, full sidebar scoreboard and GUI menus are not yet complete. This is an initial development build, not the finished KingMode feature set.
 
-## Build
-Requires Java 21 and Gradle. Run `gradle build`; output should be under `build/libs/`.
-
-## Important verification note
-This source package has not been compiled or tested in Minecraft in this environment. Treat it as a development revision, not a ready-to-install JAR. API or mapping adjustments may be needed after the first Gradle build.
+Requires Fabric Loader, Fabric API and Java 21 on the server.
