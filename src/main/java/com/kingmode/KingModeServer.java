@@ -171,7 +171,7 @@ public final class KingModeServer implements ModInitializer {
     }
 
     private static void runPlayerCommand(ServerPlayerEntity player, String command) {
-        server.getCommandManager().executeWithPrefix(player.getCommandSource(), command);
+        server.getCommandManager().parseAndExecute(player.getCommandSource(), command);
     }
 
     private static void openShopMenu(ServerPlayerEntity player) {
