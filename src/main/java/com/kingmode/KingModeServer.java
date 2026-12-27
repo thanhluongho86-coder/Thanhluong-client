@@ -213,7 +213,7 @@ public final class KingModeServer implements ModInitializer {
                     long slot = LongArgumentType.getLong(ctx, "slot");
                     double[] pos = account(p).homes.get("home" + slot);
                     if (pos == null) { p.sendMessage(Text.literal("§cÔ nhà này chưa được lưu.")); return 0; }
-                    p.teleport(p.getServer(), p.getWorld(), pos[0], pos[1], pos[2], java.util.Set.of(), (float)pos[3], (float)pos[4]);
+                    p.teleport(p.getServer(), p.getServer().getWorld(p.getWorld().getRegistryKey()), pos[0], pos[1], pos[2], java.util.Set.of(), (float)pos[3], (float)pos[4]);
                     p.sendMessage(Text.literal("§aĐã dịch chuyển về nhà số " + slot + "."));
                     return 1;
                 })));
