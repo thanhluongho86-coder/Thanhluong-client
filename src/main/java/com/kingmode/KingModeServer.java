@@ -42,6 +42,7 @@ public final class KingModeServer implements ModInitializer {
     private static final Map<UUID, String> TEAM_INVITES = new ConcurrentHashMap<>();
     private static final List<AuctionListing> AUCTION_LISTINGS = new ArrayList<>();
     private static final Map<String, Long> SELL_PRICES = new ConcurrentHashMap<>();
+    private static final Map<String, Long> SHOP_PRICES = new ConcurrentHashMap<>();
     private static long playtimeTickCounter = 0L;
     private static long autosaveTickCounter = 0L;
 
@@ -157,6 +158,42 @@ public final class KingModeServer implements ModInitializer {
                     return 1;
                 })));
             dispatcher.register(CommandManager.literal("shop")
+                .executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    p.sendMessage(Text.literal("§6§lKINGMODE §eSHOP"));
+                    if (SHOP_PRICES.isEmpty()) {
+                        p.sendMessage(Text.literal("§eShop hiện chưa có vật phẩm."));
+                    } else {
+                        p.sendMessage(Text.literal("§7Danh sách vật phẩm (bấm MUA để mua):"));
+                        SHOP_PRICES.forEach((id, price) -> p.sendMessage(Text.literal("§f" + id + " §8- §a" + format(price) + " VND §8[§aMUA§8]")
+                            .styled(style -> style.withClickEvent(new net.minecraft.text.ClickEvent.RunCommand("/shop buy " + id)))));
+                    }
+                    return 1;
+                })
+                .then(CommandManager.literal("price")
+                    .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
+                    .then(CommandManager.argument("item_id", StringArgumentType.word())
+                        .then(CommandManager.argument("price", LongArgumentType.longArg(1))
+                            .executes(ctx -> {
+                                String id = StringArgumentType.getString(ctx, "item_id");
+                                Identifier identifier = Identifier.tryParse(id);
+                                Item item = identifier == null ? null : Registries.ITEM.get(identifier);
+                                if (item == null || item == net.minecraft.item.Items.AIR) {
+                                    ctx.getSource().sendError(Text.literal("Item ID không hợp lệ."));
+                                    return 0;
+                                }
+                                long price = LongArgumentType.getLong(ctx, "price");
+                                String itemId = Registries.ITEM.getId(item).toString();
+                                SHOP_PRICES.put(itemId, price);
+                                saveMarket();
+                                ctx.getSource().sendFeedback(() -> Text.literal("§aĐã đặt giá shop: " + itemId + " = " + format(price) + " VND."), true);
+                                return 1;
+                            }))))
+                .then(CommandManager.literal("buy")
+                    .then(CommandManager.argument("item_id", StringArgumentType.word())
+                        .executes(ctx -> buyShopItem(ctx.getSource().getPlayerOrThrow(), StringArgumentType.getString(ctx, "item_id"), 1))
+                        .then(CommandManager.argument("quantity", LongArgumentType.longArg(1, 64))
+                            .executes(ctx -> buyShopItem(ctx.getSource().getPlayerOrThrow(), StringArgumentType.getString(ctx, "item_id"), LongArgumentType.getLong(ctx, "quantity"))))))
                 .then(CommandManager.literal("event")
                     .executes(ctx -> {
                         ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
@@ -469,7 +506,7 @@ public final class KingModeServer implements ModInitializer {
                     List<AuctionListing> loaded = GSON.fromJson(root.get("listings"), new TypeToken<List<AuctionListing>>(){}.getType());
                     AUCTION_LISTINGS.clear(); if (loaded != null) AUCTION_LISTINGS.addAll(loaded);
                 }
-                if (root.has("sellPrices")) {
+                if (root.has("shopPrices")) {\n                    Map<String, Long> loadedShopPrices = GSON.fromJson(root.get("shopPrices"), new TypeToken<Map<String, Long>>(){}.getType());\n                    SHOP_PRICES.clear(); if (loadedShopPrices != null) SHOP_PRICES.putAll(loadedShopPrices);\n                }\n                if (root.has("sellPrices")) {
                     Map<String, Long> loadedPrices = GSON.fromJson(root.get("sellPrices"), new TypeToken<Map<String, Long>>(){}.getType());
                     SELL_PRICES.clear(); if (loadedPrices != null) SELL_PRICES.putAll(loadedPrices);
                 }
@@ -482,9 +519,33 @@ public final class KingModeServer implements ModInitializer {
             Path file = marketFile(); Files.createDirectories(file.getParent());
             com.google.gson.JsonObject root = new com.google.gson.JsonObject();
             root.add("listings", GSON.toJsonTree(AUCTION_LISTINGS));
-            root.add("sellPrices", GSON.toJsonTree(SELL_PRICES));
+            root.add("sellPrices", GSON.toJsonTree(SELL_PRICES));\n            root.add("shopPrices", GSON.toJsonTree(SHOP_PRICES));
             Files.writeString(file, GSON.toJson(root));
         } catch (Exception e) { System.err.println("[KingMode] Could not save market: " + e.getMessage()); }
+    }
+
+    private static int buyShopItem(ServerPlayerEntity player, String id, long quantity) {
+        Identifier identifier = Identifier.tryParse(id);
+        Item item = identifier == null ? null : Registries.ITEM.get(identifier);
+        Long unitPrice = SHOP_PRICES.get(id);
+        if (item == null || item == net.minecraft.item.Items.AIR || unitPrice == null || quantity < 1 || quantity > 64) {
+            player.sendMessage(Text.literal("§cVật phẩm không có trong shop hoặc số lượng không hợp lệ."));
+            return 0;
+        }
+        long total;
+        try { total = Math.multiplyExact(unitPrice, quantity); }
+        catch (ArithmeticException ex) { player.sendMessage(Text.literal("§cTổng giá quá lớn.")); return 0; }
+        Account a = account(player);
+        if (a.money < total) { player.sendMessage(Text.literal("§cKhông đủ tiền. Cần " + format(total) + " VND.")); return 0; }
+        ItemStack stack = new ItemStack(item, (int) quantity);
+        if (!player.getInventory().insertStack(stack) || !stack.isEmpty()) {
+            player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền."));
+            return 0;
+        }
+        a.money -= total;
+        save();
+        player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + id + " với giá " + format(total) + " VND."));
+        return 1;
     }
 
     private static int buyEventItem(ServerPlayerEntity player, long index, long quantity) {
