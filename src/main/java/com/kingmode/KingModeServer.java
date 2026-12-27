@@ -22,6 +22,7 @@ import net.minecraft.text.Text;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.inventory.SimpleInventory;
 import net.minecraft.screen.GenericContainerScreenHandler;
 import net.minecraft.screen.ScreenHandlerType;
@@ -165,7 +166,7 @@ public final class KingModeServer implements ModInitializer {
 
     private static ItemStack menuIcon(net.minecraft.item.Item item, String name) {
         ItemStack stack = new ItemStack(item);
-        stack.setCustomName(Text.literal(name));
+        stack.set(DataComponentTypes.CUSTOM_NAME, Text.literal(name));
         return stack;
     }
 
@@ -250,7 +251,7 @@ public final class KingModeServer implements ModInitializer {
                 Item item = itemId == null ? Items.BARRIER : Registries.ITEM.get(itemId);
                 icon = new ItemStack(item, Math.max(1, Math.min(64, listing.count)));
             }
-            icon.setCustomName(Text.literal("§e" + listing.count + "x " + listing.itemId
+            icon.set(DataComponentTypes.CUSTOM_NAME, Text.literal("§e" + listing.count + "x " + listing.itemId
                 + " §8- §a" + format(listing.price) + " VND §8(" + listing.sellerName + ")"));
             icons.add(icon);
         }
