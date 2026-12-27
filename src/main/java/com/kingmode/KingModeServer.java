@@ -119,11 +119,12 @@ public final class KingModeServer implements ModInitializer {
                     ServerPlayerEntity to = net.minecraft.command.argument.EntityArgumentType.getPlayer(ctx, "player");
                     long amount = LongArgumentType.getLong(ctx, "amount");
                     Account a = account(from);
-                    if (from.getUuid().equals(to.getUuid()) || a.money < amount) {
-                        from.sendMessage(Text.literal("§cKhông thể chuyển tiền: số dư không đủ hoặc người nhận không hợp lệ."));
+                    Account recipient = account(to);
+                    if (from.getUuid().equals(to.getUuid()) || a.money < amount || Long.MAX_VALUE - recipient.money < amount) {
+                        from.sendMessage(Text.literal("§cKhông thể chuyển tiền: số dư không đủ, người nhận không hợp lệ hoặc số dư người nhận đã đạt giới hạn."));
                         return 0;
                     }
-                    a.money -= amount; account(to).money += amount; save();
+                    a.money -= amount; recipient.money += amount; save();
                     from.sendMessage(Text.literal("§aĐã chuyển " + format(amount) + " VND cho " + to.getName().getString() + "."));
                     to.sendMessage(Text.literal("§aBạn nhận được " + format(amount) + " VND từ " + from.getName().getString() + "."));
                     return 1;
@@ -421,8 +422,8 @@ public final class KingModeServer implements ModInitializer {
                     AuctionListing listing = new AuctionListing(UUID.randomUUID().toString(), itemId.toString(), held.getCount(),
                         LongArgumentType.getLong(ctx, "price"), p.getUuidAsString(), p.getName().getString());
                     AUCTION_LISTINGS.add(listing);
-                    held.decrement(held.getCount());
                     saveMarket();
+                    held.decrement(listing.count);
                     p.sendMessage(Text.literal("§aĐã đăng " + listing.count + "x " + listing.itemId + " lên /ah với giá tổng " + format(listing.price) + " VND."));
                     return 1;
                 })));
@@ -667,7 +668,10 @@ public final class KingModeServer implements ModInitializer {
             return 0;
         }
         ItemStack stack = new ItemStack(item, (int) quantity);
-        player.getInventory().insertStack(stack);
+        if (!player.getInventory().insertStack(stack) || !stack.isEmpty()) {
+            player.sendMessage(Text.literal("§cKhông thể thêm vật phẩm vào túi đồ. Bạn chưa bị trừ tiền."));
+            return 0;
+        }
         a.money -= total;
         save();
         player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + id + " với giá " + format(total) + " VND."));
