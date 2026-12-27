@@ -28,7 +28,7 @@ Server-side Fabric mod for Minecraft Java 1.21.11 (Java 21).
 - The requested full sidebar scoreboard (MONEY, SHARD, KILLS, DEATHS, KEY, PLAYED, TEAM) is not implemented yet; kills and key earning logic are also not implemented.
 - The five shop sections are currently inferred from vanilla item IDs. Custom SHARD items and exact screenshot-based product catalogs/prices need the actual server item definitions and catalog.
 - Auction listings currently serialize item ID and count only; enchantments and custom item data are not retained.
-- Team leadership/roles and persistent team invitations are not implemented.
+- Team invitations are saved with player account data; team leadership/roles are not implemented.
 - This branch is awaiting a successful CI build after the recent unlimited-currency changes.
 
 Requires Fabric Loader, Fabric API and Java 21 on the server.
