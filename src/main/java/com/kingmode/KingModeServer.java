@@ -256,7 +256,9 @@ public final class KingModeServer implements ModInitializer {
                                         ctx.getSource().sendError(Text.literal("Item ID không hợp lệ."));
                                         return 0;
                                     }
-                                    EVENT_ITEMS.add(new EventItem(id, parsePositiveMoney(StringArgumentType.getString(ctx, "price"))));
+                                    java.math.BigInteger eventPrice = parsePositiveMoney(StringArgumentType.getString(ctx, "price"));
+                                    if (eventPrice == null) { ctx.getSource().sendError(Text.literal("Giá phải là số nguyên dương.")); return 0; }
+                                    EVENT_ITEMS.add(new EventItem(id, eventPrice));
                                     saveEventShop();
                                     ctx.getSource().sendFeedback(() -> Text.literal("§aĐã thêm " + id + " vào shop event."), true);
                                     return 1;
@@ -422,8 +424,10 @@ public final class KingModeServer implements ModInitializer {
                     ItemStack held = p.getMainHandStack();
                     if (held.isEmpty()) { p.sendMessage(Text.literal("§cBạn cần cầm vật phẩm muốn đăng bán.")); return 0; }
                     Identifier itemId = Registries.ITEM.getId(held.getItem());
+                    java.math.BigInteger listingPrice = parsePositiveMoney(StringArgumentType.getString(ctx, "price"));
+                    if (listingPrice == null) { p.sendMessage(Text.literal("§cGiá phải là số nguyên dương.")); return 0; }
                     AuctionListing listing = new AuctionListing(UUID.randomUUID().toString(), itemId.toString(), held.getCount(),
-                        parsePositiveMoney(StringArgumentType.getString(ctx, "price")), p.getUuidAsString(), p.getName().getString());
+                        listingPrice, p.getUuidAsString(), p.getName().getString());
                     AUCTION_LISTINGS.add(listing);
                     saveMarket();
                     held.decrement(listing.count);
@@ -450,7 +454,7 @@ public final class KingModeServer implements ModInitializer {
                         if (listing == null) { buyer.sendMessage(Text.literal("§cTin đăng không còn tồn tại.")); return 0; }
                         if (listing.sellerUuid.equals(buyer.getUuidAsString())) { buyer.sendMessage(Text.literal("§cBạn không thể mua món đồ do chính mình đăng.")); return 0; }
                         Account buyerAccount = account(buyer);
-                        if (buyerAccount.money.compareTo(java.math.BigInteger.valueOf(listing.price)) < 0) { buyer.sendMessage(Text.literal("§cBạn không đủ tiền để mua món đồ này.")); return 0; }
+                        if (buyerAccount.money.compareTo(listing.price) < 0) { buyer.sendMessage(Text.literal("§cBạn không đủ tiền để mua món đồ này.")); return 0; }
                         Identifier itemIdentifier = Identifier.tryParse(listing.itemId);
                         Item item = itemIdentifier == null ? null : Registries.ITEM.get(itemIdentifier);
                         if (item == null || item == net.minecraft.item.Items.AIR || listing.count < 1 || listing.count > item.getMaxCount()) {
@@ -458,7 +462,7 @@ public final class KingModeServer implements ModInitializer {
                         }
                         ItemStack purchased = new ItemStack(item, listing.count);
                         if (!canFit(buyer, item, listing.count)) { buyer.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền.")); return 0; }
-                        if (buyerAccount.money.compareTo(java.math.BigInteger.valueOf(listing.price)) < 0) return 0;
+                        if (buyerAccount.money.compareTo(listing.price) < 0) return 0;
                         Account sellerAccount;
                         try { sellerAccount = ACCOUNTS.computeIfAbsent(UUID.fromString(listing.sellerUuid), ignored -> new Account()); }
                         catch (IllegalArgumentException ex) { buyer.sendMessage(Text.literal("§cKhông xác định được người bán.")); return 0; }
@@ -466,8 +470,8 @@ public final class KingModeServer implements ModInitializer {
                         if (!buyer.getInventory().insertStack(purchased) || !purchased.isEmpty()) {
                             buyer.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền.")); return 0;
                         }
-                        buyerAccount.money = buyerAccount.money.subtract(java.math.BigInteger.valueOf(listing.price));
-                        sellerAccount.money = sellerAccount.money.add(java.math.BigInteger.valueOf(listing.price));
+                        buyerAccount.money = buyerAccount.money.subtract(listing.price);
+                        sellerAccount.money = sellerAccount.money.add(listing.price);
                         AUCTION_LISTINGS.remove(listing);
                         save(); saveMarket();
                         buyer.sendMessage(Text.literal("§aĐã mua thành công với giá " + format(listing.price) + " VND."));
