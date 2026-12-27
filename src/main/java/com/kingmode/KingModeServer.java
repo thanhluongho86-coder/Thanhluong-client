@@ -108,8 +108,18 @@ public final class KingModeServer implements ModInitializer {
                 .then(CommandManager.argument("message", StringArgumentType.greedyString()).executes(ctx -> {
                     ServerPlayerEntity from = ctx.getSource().getPlayerOrThrow();
                     String targetId = account(from).lastMessageFrom;
-                    ServerPlayerEntity to = server == null ? null : server.getPlayerManager().getPlayer(UUID.fromString(targetId));
-                    if (targetId == null || targetId.isBlank() || to == null) {
+                    if (targetId == null || targetId.isBlank() || server == null) {
+                        from.sendMessage(Text.literal("§cKhông có người chơi nào để trả lời."));
+                        return 0;
+                    }
+                    UUID targetUuid;
+                    try { targetUuid = UUID.fromString(targetId); }
+                    catch (IllegalArgumentException ex) {
+                        from.sendMessage(Text.literal("§cKhông có người chơi nào để trả lời."));
+                        return 0;
+                    }
+                    ServerPlayerEntity to = server.getPlayerManager().getPlayer(targetUuid);
+                    if (to == null) {
                         from.sendMessage(Text.literal("§cKhông có người chơi nào để trả lời."));
                         return 0;
                     }
