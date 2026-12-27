@@ -529,11 +529,31 @@ public final class KingModeServer implements ModInitializer {
                                 return 1;
                             })))))
             );
-            dispatcher.register(CommandManager.literal("key").executes(ctx -> {
-                ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                p.sendMessage(Text.literal("§6KingMode §8» §fKey: §e" + account(p).keys));
-                return 1;
-            }));
+            dispatcher.register(CommandManager.literal("key")
+                .executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    p.sendMessage(Text.literal("§6KingMode §8» §fKey: §e" + account(p).keys));
+                    return 1;
+                })
+                .then(CommandManager.literal("give")
+                    .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
+                    .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
+                        .then(CommandManager.argument("amount", LongArgumentType.longArg(1))
+                            .executes(ctx -> {
+                                ServerPlayerEntity target = net.minecraft.command.argument.EntityArgumentType.getPlayer(ctx, "player");
+                                long amount = LongArgumentType.getLong(ctx, "amount");
+                                Account targetAccount = account(target);
+                                if (Long.MAX_VALUE - targetAccount.keys < amount) {
+                                    ctx.getSource().sendError(Text.literal("Số key vượt giới hạn."));
+                                    return 0;
+                                }
+                                targetAccount.keys += amount;
+                                save();
+                                target.sendMessage(Text.literal("§eBạn nhận được " + format(amount) + " KEY."));
+                                ctx.getSource().sendFeedback(() -> Text.literal("§aĐã cộng " + format(amount) + " KEY cho " + target.getName().getString() + "."), true);
+                                return 1;
+                            })))));
+
             dispatcher.register(CommandManager.literal("stats").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 Account a = account(p);
