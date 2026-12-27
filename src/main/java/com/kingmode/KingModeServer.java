@@ -124,19 +124,24 @@ public final class KingModeServer implements ModInitializer {
                     .executes(ctx -> {
                         ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                         p.sendMessage(Text.literal("§6§lKINGMODE §eEVENT SHOP"));
-                        if (!eventShopOpen) { p.sendMessage(Text.literal("§cShop event hiện đang đóng cửa.")); return 1; }
+                        if (!eventShopOpen) {
+                            p.sendMessage(Text.literal("§cShop event hiện đang đóng cửa."));
+                            return 1;
+                        }
                         if (EVENT_ITEMS.isEmpty()) {
-                            p.sendMessage(Text.literal("§7Shop event hiện chưa có vật phẩm."));
+                            p.sendMessage(Text.literal("§eChưa có sự kiện nào!"));
                         } else {
+                            p.sendMessage(Text.literal("§7Chọn vật phẩm bên dưới để mua:"));
                             for (int i = 0; i < EVENT_ITEMS.size(); i++) {
                                 EventItem it = EVENT_ITEMS.get(i);
-                                p.sendMessage(Text.literal("§e" + (i + 1) + ". §f" + it.itemId + " §8- §a" + format(it.price) + " VND §7| /shop event buy " + (i + 1)));
+                                Text option = Text.literal("§e" + (i + 1) + ". §f" + it.itemId + " §8- §a" + format(it.price) + " VND §8[§aMUA§8]")
+                                    .styled(style -> style.withClickEvent(new net.minecraft.text.ClickEvent.RunCommand("/shop event purchase " + (i + 1))));
+                                p.sendMessage(option);
                             }
                         }
-                        p.sendMessage(Text.literal("§7Mua: §f/shop event buy <số thứ tự> [số lượng]"));
                         return 1;
                     })
-                    .then(CommandManager.literal("buy")
+                    .then(CommandManager.literal("purchase")
                         .then(CommandManager.argument("index", LongArgumentType.longArg(1))
                             .executes(ctx -> buyEventItem(ctx.getSource().getPlayerOrThrow(), LongArgumentType.getLong(ctx, "index"), 1))
                             .then(CommandManager.argument("quantity", LongArgumentType.longArg(1, 64))
