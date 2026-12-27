@@ -962,7 +962,7 @@ public final class KingModeServer implements ModInitializer {
             Map.entry("minecraft:quartz", java.math.BigInteger.valueOf(4_000)),
             Map.entry("minecraft:soul_sand", java.math.BigInteger.valueOf(3_000)),
             Map.entry("minecraft:magma_block", java.math.BigInteger.valueOf(6_000)),
-            Map.entry("minecraft:crying_obsidian", java.math.BigInteger.valueOf(35_000))
+            Map.entry("minecraft:respawn_anchor", java.math.BigInteger.valueOf(100_000))
         );
         boolean changed = false;
         for (Map.Entry<String, java.math.BigInteger> entry : defaults.entrySet()) {
