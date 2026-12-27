@@ -8,8 +8,8 @@ Server-side Fabric mod for Minecraft Java 1.21.11 (Java 21).
 - `/balance`, `/pay <player> <amount>`.
 - Private messages: `/msg <player> <message>` and `/r <message>`.
 - `/shard` displays shard balance.
-- `/shop event` lists event-shop items; `/shop event buy <index> [quantity]` purchases them.
-- Admin `MEO_NE208`: `/shop event add <item_id> <price>` and `/shop event remove <index>` manage event stock.
+- `/shop event` opens the player-facing event menu. Click an item to purchase; an empty shop displays “Chưa có sự kiện nào!”.
+- Owner `MEO_NE208` controls event stock with `/shop event add <item_id> <price>` and `/shop event remove <index>`, and opens/closes it with `/shop event on` and `/shop event off`. Players cannot manage stock.
 - Three home slots: `/sethome <1-3>`, `/home <1-3>`, `/delhome <1-3>`.
 
 ## Remaining planned systems
