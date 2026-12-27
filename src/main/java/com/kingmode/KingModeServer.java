@@ -297,7 +297,7 @@ public final class KingModeServer implements ModInitializer {
                 }
                 java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
                 for (int attempt = 0; attempt < 30; attempt++) {
-                    net.minecraft.util.math.BlockPos spawn = world.getSpawnPos();
+                    net.minecraft.util.math.BlockPos spawn = world.getSpawnPoint().getPos();
                     int x = spawn.getX() + random.nextInt(-2500, 2501);
                     int z = spawn.getZ() + random.nextInt(-2500, 2501);
                     int y = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, x, z);
