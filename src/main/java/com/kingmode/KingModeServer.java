@@ -1118,8 +1118,10 @@ public final class KingModeServer implements ModInitializer {
     private static int buyShopItem(ServerPlayerEntity player, String id, long quantity) {
         Identifier identifier = Identifier.tryParse(id);
         Item item = identifier == null ? null : Registries.ITEM.get(identifier);
-        java.math.BigInteger unitPrice = SHOP_PRICES.get(id);
-        if (item == null || item == net.minecraft.item.Items.AIR || unitPrice == null || quantity < 1 || quantity > 64) {
+        String canonicalId = item == null || item == Items.AIR ? null : Registries.ITEM.getId(item).toString();
+        java.math.BigInteger unitPrice = canonicalId == null ? null : SHOP_PRICES.get(canonicalId);
+        if (item == null || item == net.minecraft.item.Items.AIR || unitPrice == null || quantity < 1 || quantity > 64
+                || quantity > item.getMaxCount()) {
             player.sendMessage(Text.literal("§cVật phẩm không có trong shop hoặc số lượng không hợp lệ."));
             return 0;
         }
@@ -1137,7 +1139,7 @@ public final class KingModeServer implements ModInitializer {
         }
         a.money = a.money.subtract(total);
         save();
-        player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + id + " với giá " + format(total) + " VND."));
+        player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + canonicalId + " với giá " + format(total) + " VND."));
         return 1;
     }
 
