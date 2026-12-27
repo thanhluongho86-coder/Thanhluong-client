@@ -35,6 +35,8 @@ public final class KingModeServer implements ModInitializer {
     private static final Map<UUID, Account> ACCOUNTS = new ConcurrentHashMap<>();
     private static MinecraftServer server;
     private static final List<EventItem> EVENT_ITEMS = new ArrayList<>();
+    private static boolean eventShopOpen = true;
+    private static final String EVENT_SHOP_OWNER = "MEO_NE208";
 
     private static final class EventItem {
         String itemId;
@@ -122,6 +124,7 @@ public final class KingModeServer implements ModInitializer {
                     .executes(ctx -> {
                         ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                         p.sendMessage(Text.literal("§6§lKINGMODE §eEVENT SHOP"));
+                        if (!eventShopOpen) { p.sendMessage(Text.literal("§cShop event hiện đang đóng cửa.")); return 1; }
                         if (EVENT_ITEMS.isEmpty()) {
                             p.sendMessage(Text.literal("§7Shop event hiện chưa có vật phẩm."));
                         } else {
@@ -141,7 +144,7 @@ public final class KingModeServer implements ModInitializer {
                     .then(CommandManager.literal("add")
                         .then(CommandManager.argument("item_id", StringArgumentType.word())
                             .then(CommandManager.argument("price", LongArgumentType.longArg(1))
-                                .requires(src -> src.getName().equalsIgnoreCase("MEO_NE208"))
+                                .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                                 .executes(ctx -> {
                                     String id = StringArgumentType.getString(ctx, "item_id");
                                     Identifier identifier = Identifier.tryParse(id);
@@ -168,7 +171,13 @@ public final class KingModeServer implements ModInitializer {
                                 saveEventShop();
                                 ctx.getSource().sendFeedback(() -> Text.literal("§aĐã xóa " + removed.itemId + " khỏi shop event."), true);
                                 return 1;
-                            })))));
+                            }))))
+                    .then(CommandManager.literal("on")
+                        .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
+                        .executes(ctx -> { eventShopOpen = true; saveEventShopState(); ctx.getSource().sendFeedback(() -> Text.literal("§aĐã mở shop event."), true); return 1; }))
+                    .then(CommandManager.literal("off")
+                        .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
+                        .executes(ctx -> { eventShopOpen = false; saveEventShopState(); ctx.getSource().sendFeedback(() -> Text.literal("§cĐã đóng shop event."), true); return 1; })));
             dispatcher.register(CommandManager.literal("shard").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 p.sendMessage(Text.literal("§bKingMode §8» §fShard: §d" + account(p).shards));
@@ -250,7 +259,15 @@ public final class KingModeServer implements ModInitializer {
                 EVENT_ITEMS.clear();
                 if (loaded != null) EVENT_ITEMS.addAll(loaded);
             }
+            Path state = eventShopStateFile();
+            if (Files.exists(state)) eventShopOpen = Boolean.parseBoolean(Files.readString(state).trim());
         } catch (Exception e) { System.err.println("[KingMode] Could not load event shop: " + e.getMessage()); }
+    }
+    private static Path eventShopStateFile() { return server.getRunDirectory().resolve("config/kingmode-event-shop-open.txt"); }
+    private static synchronized void saveEventShopState() {
+        if (server == null) return;
+        try { Path file = eventShopStateFile(); Files.createDirectories(file.getParent()); Files.writeString(file, Boolean.toString(eventShopOpen)); }
+        catch (Exception e) { System.err.println("[KingMode] Could not save event shop state: " + e.getMessage()); }
     }
     private static synchronized void saveEventShop() {
         if (server == null) return;
