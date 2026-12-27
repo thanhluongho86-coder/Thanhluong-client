@@ -1,30 +1,24 @@
-name: Build Thanhluong Client
+name: Build KingMode Server
 
 on:
   push:
+    branches: [KingMode-server]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Java 21
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           java-version: '21'
           distribution: 'temurin'
-
-      - name: Build with Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Run build
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build server mod
         run: gradle build
-
-      - name: Upload mod
+      - name: Upload KingMode server JAR
         uses: actions/upload-artifact@v4
         with:
-          name: Thanhluong-Client
+          name: KingMode-Server
           path: build/libs/*.jar
