@@ -40,7 +40,6 @@ public final class KingModeServer implements ModInitializer {
     private static boolean eventShopOpen = true;
     private static final String EVENT_SHOP_OWNER = "MEO_NE208";
     private static final Map<UUID, TeleportRequest> TPA_REQUESTS = new ConcurrentHashMap<>();
-    private static final Map<UUID, String> TEAM_INVITES = new ConcurrentHashMap<>();
     private static final List<AuctionListing> AUCTION_LISTINGS = new ArrayList<>();
     private static final Map<String, java.math.BigInteger> SELL_PRICES = new ConcurrentHashMap<>();
     private static final Map<String, java.math.BigInteger> SHOP_PRICES = new ConcurrentHashMap<>();
@@ -80,6 +79,7 @@ public final class KingModeServer implements ModInitializer {
         long keys = 0L;
         long playedSeconds = 0L;
         String team = "None";
+        String invitedTeam = "";
         Map<String, double[]> homes = new ConcurrentHashMap<>();
         String lastMessageFrom = "";
     }
@@ -384,19 +384,21 @@ public final class KingModeServer implements ModInitializer {
                         String teamName = account(inviter).team;
                         if (teamName.equals("None")) { inviter.sendMessage(Text.literal("§cBạn phải ở trong team để mời người chơi.")); return 0; }
                         if (!account(invited).team.equals("None")) { inviter.sendMessage(Text.literal("§cNgười chơi này đã ở trong một team.")); return 0; }
-                        TEAM_INVITES.put(invited.getUuid(), teamName);
+                        account(invited).invitedTeam = teamName;
+                        save();
                         inviter.sendMessage(Text.literal("§aĐã mời " + invited.getName().getString() + " vào team " + teamName + "."));
                         invited.sendMessage(Text.literal("§eBạn được mời vào team " + teamName + ". Dùng §a/team accept §eđể tham gia."));
                         return 1;
                     })))
                 .then(CommandManager.literal("accept").executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                    String invitedTeam = TEAM_INVITES.remove(p.getUuid());
-                    if (invitedTeam == null) { p.sendMessage(Text.literal("§cBạn không có lời mời team đang chờ.")); return 0; }
-                    if (!account(p).team.equals("None")) { p.sendMessage(Text.literal("§cBạn đang ở trong một team.")); return 0; }
+                    Account joining = account(p);
+                    String invitedTeam = joining.invitedTeam;
+                    if (invitedTeam == null || invitedTeam.isBlank()) { p.sendMessage(Text.literal("§cBạn không có lời mời team đang chờ.")); return 0; }
+                    if (!joining.team.equals("None")) { joining.invitedTeam = ""; save(); p.sendMessage(Text.literal("§cBạn đang ở trong một team.")); return 0; }
                     boolean exists = ACCOUNTS.values().stream().anyMatch(a -> a.team.equalsIgnoreCase(invitedTeam));
-                    if (!exists) { p.sendMessage(Text.literal("§cTeam này không còn tồn tại.")); return 0; }
-                    account(p).team = invitedTeam; save();
+                    if (!exists) { joining.invitedTeam = ""; save(); p.sendMessage(Text.literal("§cTeam này không còn tồn tại.")); return 0; }
+                    joining.team = invitedTeam; joining.invitedTeam = ""; save();
                     p.sendMessage(Text.literal("§aBạn đã tham gia team " + invitedTeam + "."));
                     return 1;
                 }))
