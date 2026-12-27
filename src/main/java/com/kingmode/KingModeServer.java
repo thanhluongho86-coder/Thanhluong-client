@@ -89,7 +89,9 @@ public final class KingModeServer implements ModInitializer {
     private static final class EventItem {
         String itemId;
         java.math.BigInteger price;
-        EventItem(String itemId, java.math.BigInteger price) { this.itemId = itemId; this.price = price; }
+        int stock;
+        EventItem(String itemId, java.math.BigInteger price) { this(itemId, price, 64); }
+        EventItem(String itemId, java.math.BigInteger price, int stock) { this.itemId = itemId; this.price = price; this.stock = stock; }
     }
 
     private static final class AuctionListing {
@@ -298,7 +300,7 @@ public final class KingModeServer implements ModInitializer {
         for (EventItem eventItem : items.subList(0, Math.min(54, items.size()))) {
             Identifier id = Identifier.tryParse(eventItem.itemId);
             Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
-            icons.add(menuIcon(item, "§e" + eventItem.itemId + " §8- §a" + format(eventItem.price) + " VND"));
+            icons.add(menuIcon(item, "§e" + eventItem.itemId + " §8- §a" + format(eventItem.price) + " VND §8| §fCòn: " + eventItem.stock));
         }
         openMenu(player, "§6§lKINGMODE §8- §fEVENT SHOP", 6, icons, slot -> {
             if (slot < items.size() && slot < 54) {
@@ -596,7 +598,7 @@ public final class KingModeServer implements ModInitializer {
                 .then(CommandManager.literal("buy")
                     .then(CommandManager.argument("item_id", StringArgumentType.word())
                         .executes(ctx -> buyShopItem(ctx.getSource().getPlayerOrThrow(), StringArgumentType.getString(ctx, "item_id"), 1))
-                        .then(CommandManager.argument("quantity", LongArgumentType.longArg(1, 64))
+                        .then(CommandManager.argument("quantity", LongArgumentType.longArg(1, 2304))
                             .executes(ctx -> buyShopItem(ctx.getSource().getPlayerOrThrow(), StringArgumentType.getString(ctx, "item_id"), LongArgumentType.getLong(ctx, "quantity"))))))
                 .then(CommandManager.literal("event")
                     .executes(ctx -> {
@@ -609,24 +611,28 @@ public final class KingModeServer implements ModInitializer {
                             .then(CommandManager.argument("quantity", LongArgumentType.longArg(1, 64))
                                 .executes(ctx -> buyEventItem(ctx.getSource().getPlayerOrThrow(), LongArgumentType.getLong(ctx, "index"), LongArgumentType.getLong(ctx, "quantity"))))))
                     .then(CommandManager.literal("add")
+                        .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                         .then(CommandManager.argument("item_id", StringArgumentType.word())
                             .then(CommandManager.argument("price", StringArgumentType.word())
-                                .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
-                                .executes(ctx -> {
-                                    String id = StringArgumentType.getString(ctx, "item_id");
-                                    Identifier identifier = Identifier.tryParse(id);
-                                    Item item = identifier == null ? null : Registries.ITEM.get(identifier);
-                                    if (item == null || item == net.minecraft.item.Items.AIR) {
-                                        ctx.getSource().sendError(Text.literal("Item ID không hợp lệ."));
-                                        return 0;
-                                    }
-                                    java.math.BigInteger eventPrice = parsePositiveMoney(StringArgumentType.getString(ctx, "price"));
-                                    if (eventPrice == null) { ctx.getSource().sendError(Text.literal("Giá phải là số nguyên dương.")); return 0; }
-                                    EVENT_ITEMS.add(new EventItem(id, eventPrice));
-                                    saveEventShop();
-                                    ctx.getSource().sendFeedback(() -> Text.literal("§aĐã thêm " + id + " vào shop event."), true);
-                                    return 1;
-                                }))))
+                                .then(CommandManager.argument("stock", LongArgumentType.longArg(1, 1000000))
+                                    .executes(ctx -> {
+                                        String id = StringArgumentType.getString(ctx, "item_id");
+                                        Identifier identifier = Identifier.tryParse(id);
+                                        Item item = identifier == null ? null : Registries.ITEM.get(identifier);
+                                        if (item == null || item == net.minecraft.item.Items.AIR) {
+                                            ctx.getSource().sendError(Text.literal("Item ID không hợp lệ."));
+                                            return 0;
+                                        }
+                                        java.math.BigInteger eventPrice = parsePositiveMoney(StringArgumentType.getString(ctx, "price"));
+                                        int stock = (int) LongArgumentType.getLong(ctx, "stock");
+                                        if (eventPrice == null) { ctx.getSource().sendError(Text.literal("Giá phải là số nguyên dương.")); return 0; }
+                                        String canonicalId = Registries.ITEM.getId(item).toString();
+                                        EVENT_ITEMS.removeIf(e -> e.itemId.equals(canonicalId));
+                                        EVENT_ITEMS.add(new EventItem(canonicalId, eventPrice, stock));
+                                        saveEventShop();
+                                        ctx.getSource().sendFeedback(() -> Text.literal("§aĐã thêm " + canonicalId + " vào shop event: " + format(eventPrice) + " VND, tồn kho " + stock + "."), true);
+                                        return 1;
+                                    }))))
                     .then(CommandManager.literal("remove")
                         .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                         .then(CommandManager.argument("index", LongArgumentType.longArg(1))
@@ -1198,7 +1204,6 @@ public final class KingModeServer implements ModInitializer {
             Map.entry("minecraft:golden_apple", java.math.BigInteger.valueOf(1_500)),
             Map.entry("minecraft:end_crystal", java.math.BigInteger.valueOf(25_000)),
             // GEAR
-            Map.entry("minecraft:golden_apple", java.math.BigInteger.valueOf(2_500)),
             Map.entry("minecraft:obsidian", java.math.BigInteger.valueOf(10_000)),
             Map.entry("minecraft:nether_star", java.math.BigInteger.valueOf(3_500)),
             Map.entry("minecraft:crying_obsidian", java.math.BigInteger.valueOf(15_000)),
@@ -1323,8 +1328,8 @@ public final class KingModeServer implements ModInitializer {
         EventItem entry = EVENT_ITEMS.get(i);
         Identifier id = Identifier.tryParse(entry.itemId);
         Item item = id == null ? null : Registries.ITEM.get(id);
-        if (item == null || item == net.minecraft.item.Items.AIR || quantity < 1 || quantity > 2304) {
-            player.sendMessage(Text.literal("§cVật phẩm hoặc số lượng không hợp lệ."));
+        if (item == null || item == net.minecraft.item.Items.AIR || quantity < 1 || quantity > 2304 || quantity > entry.stock) {
+            player.sendMessage(Text.literal("§cVật phẩm không hợp lệ hoặc số lượng vượt quá tồn kho (" + entry.stock + ")."));
             return 0;
         }
         java.math.BigInteger total = entry.price.multiply(java.math.BigInteger.valueOf(quantity));
@@ -1343,8 +1348,10 @@ public final class KingModeServer implements ModInitializer {
             return 0;
         }
         a.money = a.money.subtract(total);
+        entry.stock -= (int) quantity;
         save();
-        player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + entry.itemId + " với giá " + format(total) + " VND."));
+        saveEventShop();
+        player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + entry.itemId + " với giá " + format(total) + " VND. §7Còn " + entry.stock + " món."));
         return 1;
     }
 
