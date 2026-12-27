@@ -257,6 +257,31 @@ public final class KingModeServer implements ModInitializer {
                     .then(CommandManager.literal("off")
                         .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                         .executes(ctx -> { eventShopOpen = false; saveEventShopState(); ctx.getSource().sendFeedback(() -> Text.literal("§cĐã đóng shop event."), true); return 1; })));
+            dispatcher.register(CommandManager.literal("rtp").executes(ctx -> {
+                ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                net.minecraft.server.world.ServerWorld world = p.getServer().getOverworld();
+                if (p.getWorld() != world) {
+                    p.sendMessage(Text.literal("§c/rtp chỉ dùng được ở Overworld."));
+                    return 0;
+                }
+                java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
+                for (int attempt = 0; attempt < 30; attempt++) {
+                    int x = random.nextInt(-2500, 2501);
+                    int z = random.nextInt(-2500, 2501);
+                    int y = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, x, z);
+                    net.minecraft.util.math.BlockPos feet = new net.minecraft.util.math.BlockPos(x, y, z);
+                    net.minecraft.util.math.BlockPos floor = feet.down();
+                    if (world.getBlockState(floor).isSolidBlock(world, floor)
+                            && world.getBlockState(feet).isAir()
+                            && world.getBlockState(feet.up()).isAir()) {
+                        p.teleport(p.getServer(), world, x + 0.5, y, z + 0.5, java.util.Set.of(), p.getYaw(), p.getPitch());
+                        p.sendMessage(Text.literal("§aĐã dịch chuyển ngẫu nhiên đến §e" + x + ", " + y + ", " + z + "§a."));
+                        return 1;
+                    }
+                }
+                p.sendMessage(Text.literal("§cKhông tìm được vị trí an toàn. Hãy thử lại."));
+                return 0;
+            }));
             dispatcher.register(CommandManager.literal("tpa")
                 .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
                     .executes(ctx -> {
