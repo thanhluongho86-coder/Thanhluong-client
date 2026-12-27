@@ -42,8 +42,8 @@ public final class KingModeServer implements ModInitializer {
     private static final Map<UUID, TeleportRequest> TPA_REQUESTS = new ConcurrentHashMap<>();
     private static final Map<UUID, String> TEAM_INVITES = new ConcurrentHashMap<>();
     private static final List<AuctionListing> AUCTION_LISTINGS = new ArrayList<>();
-    private static final Map<String, Long> SELL_PRICES = new ConcurrentHashMap<>();
-    private static final Map<String, Long> SHOP_PRICES = new ConcurrentHashMap<>();
+    private static final Map<String, java.math.BigInteger> SELL_PRICES = new ConcurrentHashMap<>();
+    private static final Map<String, java.math.BigInteger> SHOP_PRICES = new ConcurrentHashMap<>();
     private static long playtimeTickCounter = 0L;
     private static long autosaveTickCounter = 0L;
 
@@ -55,18 +55,18 @@ public final class KingModeServer implements ModInitializer {
 
     private static final class EventItem {
         String itemId;
-        long price;
-        EventItem(String itemId, long price) { this.itemId = itemId; this.price = price; }
+        java.math.BigInteger price;
+        EventItem(String itemId, java.math.BigInteger price) { this.itemId = itemId; this.price = price; }
     }
 
     private static final class AuctionListing {
         String id;
         String itemId;
         int count;
-        long price;
+        java.math.BigInteger price;
         String sellerUuid;
         String sellerName;
-        AuctionListing(String id, String itemId, int count, long price, String sellerUuid, String sellerName) {
+        AuctionListing(String id, String itemId, int count, java.math.BigInteger price, String sellerUuid, String sellerName) {
             this.id = id; this.itemId = itemId; this.count = count; this.price = price;
             this.sellerUuid = sellerUuid; this.sellerName = sellerName;
         }
@@ -178,12 +178,12 @@ public final class KingModeServer implements ModInitializer {
                     } else {
                         p.sendMessage(Text.literal("§7Danh mục vật phẩm (bấm MUA để mua):"));
                         for (String category : List.of("SHARD", "FOOD", "GEAR", "NETHER", "END")) {
-                            List<Map.Entry<String, Long>> entries = SHOP_PRICES.entrySet().stream()
+                            List<Map.Entry<String, java.math.BigInteger>> entries = SHOP_PRICES.entrySet().stream()
                                 .filter(entry -> shopCategory(entry.getKey()).equals(category))
                                 .sorted(Map.Entry.comparingByKey()).toList();
                             if (!entries.isEmpty()) {
                                 p.sendMessage(Text.literal("§6§l" + category));
-                                for (Map.Entry<String, Long> entry : entries) {
+                                for (Map.Entry<String, java.math.BigInteger> entry : entries) {
                                     String id = entry.getKey();
                                     p.sendMessage(Text.literal("§f" + id + " §8- §a" + format(entry.getValue()) + " VND §8[§aMUA§8]")
                                         .styled(style -> style.withClickEvent(new net.minecraft.text.ClickEvent.RunCommand("/shop buy " + id))));
@@ -196,7 +196,7 @@ public final class KingModeServer implements ModInitializer {
                 .then(CommandManager.literal("price")
                     .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                     .then(CommandManager.argument("item_id", StringArgumentType.word())
-                        .then(CommandManager.argument("price", LongArgumentType.longArg(1))
+                        .then(CommandManager.argument("price", StringArgumentType.word())
                             .executes(ctx -> {
                                 String id = StringArgumentType.getString(ctx, "item_id");
                                 Identifier identifier = Identifier.tryParse(id);
@@ -205,7 +205,8 @@ public final class KingModeServer implements ModInitializer {
                                     ctx.getSource().sendError(Text.literal("Item ID không hợp lệ."));
                                     return 0;
                                 }
-                                long price = LongArgumentType.getLong(ctx, "price");
+                                java.math.BigInteger price = parsePositiveMoney(StringArgumentType.getString(ctx, "price"));
+                                if (price == null) { ctx.getSource().sendError(Text.literal("Giá phải là số nguyên dương.")); return 0; }
                                 String itemId = Registries.ITEM.getId(item).toString();
                                 SHOP_PRICES.put(itemId, price);
                                 saveMarket();
@@ -245,7 +246,7 @@ public final class KingModeServer implements ModInitializer {
                                 .executes(ctx -> buyEventItem(ctx.getSource().getPlayerOrThrow(), LongArgumentType.getLong(ctx, "index"), LongArgumentType.getLong(ctx, "quantity"))))))
                     .then(CommandManager.literal("add")
                         .then(CommandManager.argument("item_id", StringArgumentType.word())
-                            .then(CommandManager.argument("price", LongArgumentType.longArg(1))
+                            .then(CommandManager.argument("price", StringArgumentType.word())
                                 .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                                 .executes(ctx -> {
                                     String id = StringArgumentType.getString(ctx, "item_id");
@@ -255,7 +256,7 @@ public final class KingModeServer implements ModInitializer {
                                         ctx.getSource().sendError(Text.literal("Item ID không hợp lệ."));
                                         return 0;
                                     }
-                                    EVENT_ITEMS.add(new EventItem(id, LongArgumentType.getLong(ctx, "price")));
+                                    EVENT_ITEMS.add(new EventItem(id, parsePositiveMoney(StringArgumentType.getString(ctx, "price"))));
                                     saveEventShop();
                                     ctx.getSource().sendFeedback(() -> Text.literal("§aĐã thêm " + id + " vào shop event."), true);
                                     return 1;
@@ -416,13 +417,13 @@ public final class KingModeServer implements ModInitializer {
                     return 1;
                 })));
             dispatcher.register(CommandManager.literal("sellmulti")
-                .then(CommandManager.argument("price", LongArgumentType.longArg(1)).executes(ctx -> {
+                .then(CommandManager.argument("price", StringArgumentType.word()).executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     ItemStack held = p.getMainHandStack();
                     if (held.isEmpty()) { p.sendMessage(Text.literal("§cBạn cần cầm vật phẩm muốn đăng bán.")); return 0; }
                     Identifier itemId = Registries.ITEM.getId(held.getItem());
                     AuctionListing listing = new AuctionListing(UUID.randomUUID().toString(), itemId.toString(), held.getCount(),
-                        LongArgumentType.getLong(ctx, "price"), p.getUuidAsString(), p.getName().getString());
+                        parsePositiveMoney(StringArgumentType.getString(ctx, "price")), p.getUuidAsString(), p.getName().getString());
                     AUCTION_LISTINGS.add(listing);
                     saveMarket();
                     held.decrement(listing.count);
@@ -480,16 +481,14 @@ public final class KingModeServer implements ModInitializer {
                     ItemStack held = p.getMainHandStack();
                     if (held.isEmpty()) { p.sendMessage(Text.literal("§cBạn cần cầm vật phẩm muốn bán.")); return 0; }
                     String itemId = Registries.ITEM.getId(held.getItem()).toString();
-                    Long unitPrice = SELL_PRICES.get(itemId);
+                    java.math.BigInteger unitPrice = SELL_PRICES.get(itemId);
                     if (unitPrice == null) { p.sendMessage(Text.literal("§cHệ thống không thu mua vật phẩm này.")); return 0; }
-                    long total;
-                    try { total = Math.multiplyExact(unitPrice, held.getCount()); }
-                    catch (ArithmeticException ex) { p.sendMessage(Text.literal("§cGiá trị giao dịch quá lớn.")); return 0; }
+                    java.math.BigInteger total = unitPrice.multiply(java.math.BigInteger.valueOf(held.getCount()));
                     Account a = account(p);
                     
                     int count = held.getCount();
                     held.decrement(count);
-                    a.money = a.money.add(java.math.BigInteger.valueOf(total));
+                    a.money = a.money.add(total);
                     save();
                     p.sendMessage(Text.literal("§aĐã bán " + count + "x " + itemId + " cho hệ thống, nhận " + format(total) + " VND."));
                     return 1;
@@ -497,14 +496,16 @@ public final class KingModeServer implements ModInitializer {
                 .then(CommandManager.literal("price")
                     .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                     .then(CommandManager.argument("item_id", StringArgumentType.word())
-                        .then(CommandManager.argument("price", LongArgumentType.longArg(1)).executes(ctx -> {
+                        .then(CommandManager.argument("price", StringArgumentType.word()).executes(ctx -> {
                             String rawId = StringArgumentType.getString(ctx, "item_id");
                             Identifier identifier = Identifier.tryParse(rawId);
                             Item item = identifier == null ? null : Registries.ITEM.get(identifier);
                             if (item == null || item == net.minecraft.item.Items.AIR) { ctx.getSource().sendError(Text.literal("Item ID không hợp lệ.")); return 0; }
-                            SELL_PRICES.put(Registries.ITEM.getId(item).toString(), LongArgumentType.getLong(ctx, "price"));
+                            java.math.BigInteger price = parsePositiveMoney(StringArgumentType.getString(ctx, "price"));
+                            if (price == null) { ctx.getSource().sendError(Text.literal("Giá phải là số nguyên dương.")); return 0; }
+                            SELL_PRICES.put(Registries.ITEM.getId(item).toString(), price);
                             saveMarket();
-                            ctx.getSource().sendFeedback(() -> Text.literal("§aĐã đặt giá thu mua " + rawId + ": " + format(LongArgumentType.getLong(ctx, "price")) + " VND mỗi món."), true);
+                            ctx.getSource().sendFeedback(() -> Text.literal("§aĐã đặt giá thu mua " + rawId + ": " + format(SELL_PRICES.get(Registries.ITEM.getId(item).toString())) + " VND mỗi món."), true);
                             return 1;
                         })))));
             dispatcher.register(CommandManager.literal("shard")
@@ -609,11 +610,11 @@ public final class KingModeServer implements ModInitializer {
                     AUCTION_LISTINGS.clear(); if (loaded != null) AUCTION_LISTINGS.addAll(loaded);
                 }
                 if (root.has("shopPrices")) {
-                    Map<String, Long> loadedShopPrices = GSON.fromJson(root.get("shopPrices"), new TypeToken<Map<String, Long>>(){}.getType());
+                    Map<String, java.math.BigInteger> loadedShopPrices = GSON.fromJson(root.get("shopPrices"), new TypeToken<Map<String, java.math.BigInteger>>(){}.getType());
                     SHOP_PRICES.clear(); if (loadedShopPrices != null) SHOP_PRICES.putAll(loadedShopPrices);
                 }
                 if (root.has("sellPrices")) {
-                    Map<String, Long> loadedPrices = GSON.fromJson(root.get("sellPrices"), new TypeToken<Map<String, Long>>(){}.getType());
+                    Map<String, java.math.BigInteger> loadedPrices = GSON.fromJson(root.get("sellPrices"), new TypeToken<Map<String, java.math.BigInteger>>(){}.getType());
                     SELL_PRICES.clear(); if (loadedPrices != null) SELL_PRICES.putAll(loadedPrices);
                 }
             }
@@ -655,16 +656,14 @@ public final class KingModeServer implements ModInitializer {
     private static int buyShopItem(ServerPlayerEntity player, String id, long quantity) {
         Identifier identifier = Identifier.tryParse(id);
         Item item = identifier == null ? null : Registries.ITEM.get(identifier);
-        Long unitPrice = SHOP_PRICES.get(id);
+        java.math.BigInteger unitPrice = SHOP_PRICES.get(id);
         if (item == null || item == net.minecraft.item.Items.AIR || unitPrice == null || quantity < 1 || quantity > 64) {
             player.sendMessage(Text.literal("§cVật phẩm không có trong shop hoặc số lượng không hợp lệ."));
             return 0;
         }
-        long total;
-        try { total = Math.multiplyExact(unitPrice, quantity); }
-        catch (ArithmeticException ex) { player.sendMessage(Text.literal("§cTổng giá quá lớn.")); return 0; }
+        java.math.BigInteger total = unitPrice.multiply(java.math.BigInteger.valueOf(quantity));
         Account a = account(player);
-        if (a.money.compareTo(java.math.BigInteger.valueOf(total)) < 0) { player.sendMessage(Text.literal("§cKhông đủ tiền. Cần " + format(total) + " VND.")); return 0; }
+        if (a.money.compareTo(total) < 0) { player.sendMessage(Text.literal("§cKhông đủ tiền. Cần " + format(total) + " VND.")); return 0; }
         if (!canFit(player, item, (int) quantity)) {
             player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền."));
             return 0;
@@ -674,7 +673,7 @@ public final class KingModeServer implements ModInitializer {
             player.sendMessage(Text.literal("§cKhông thể thêm vật phẩm vào túi đồ. Bạn chưa bị trừ tiền."));
             return 0;
         }
-        a.money = a.money.subtract(java.math.BigInteger.valueOf(total));
+        a.money = a.money.subtract(total);
         save();
         player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + id + " với giá " + format(total) + " VND."));
         return 1;
@@ -694,11 +693,9 @@ public final class KingModeServer implements ModInitializer {
             player.sendMessage(Text.literal("§cVật phẩm hoặc số lượng không hợp lệ."));
             return 0;
         }
-        long total;
-        try { total = Math.multiplyExact(entry.price, quantity); }
-        catch (ArithmeticException ex) { player.sendMessage(Text.literal("§cTổng giá quá lớn.")); return 0; }
+        java.math.BigInteger total = entry.price.multiply(java.math.BigInteger.valueOf(quantity));
         Account a = account(player);
-        if (a.money.compareTo(java.math.BigInteger.valueOf(total)) < 0) {
+        if (a.money.compareTo(total) < 0) {
             player.sendMessage(Text.literal("§cKhông đủ tiền. Cần " + format(total) + " VND."));
             return 0;
         }
@@ -711,7 +708,7 @@ public final class KingModeServer implements ModInitializer {
             player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền."));
             return 0;
         }
-        a.money = a.money.subtract(java.math.BigInteger.valueOf(total));
+        a.money = a.money.subtract(total);
         save();
         player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + entry.itemId + " với giá " + format(total) + " VND."));
         return 1;
@@ -746,6 +743,7 @@ public final class KingModeServer implements ModInitializer {
         } catch (Exception e) { System.err.println("[KingMode] Could not save event shop: " + e.getMessage()); }
     }
 
+    private static java.math.BigInteger parsePositiveMoney(String raw) { try { java.math.BigInteger n = new java.math.BigInteger(raw); return n.signum() > 0 ? n : null; } catch (NumberFormatException ex) { return null; } }
     private static String format(long n) { return String.format("%,d", n).replace(',', '.'); }
     private static String format(java.math.BigInteger n) { return String.format("%,d", n).replace(',', '.'); }
 
