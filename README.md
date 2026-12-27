@@ -13,7 +13,9 @@ Server-side Fabric mod for Minecraft Java 1.21.11 (Java 21).
 - Random teleport: /rtp searches for a safe Overworld location within 2,500 blocks of spawn.
 - Teleport requests: /tpa <player>, /tpaccept, /tpdeny, /tpcancel (requests expire after 60 seconds).
 - Teams: /team create <name>, /team invite <player>, /team accept, /team leave, /team info.
-- Shards: /shard displays the account's shard balance.
+- Shards: /shard displays balance; owner MEO_NE208 can grant shards with /shard give <player> <amount>.
+- Keys: /key displays the account's key count.
+- Stats: /stats displays money, shards, kills, deaths, keys, playtime and team. Player kills are tracked when one player defeats another.
 - Playtime is tracked and account data autosaves every minute.
 
 ## Data files
