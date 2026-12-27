@@ -23,6 +23,13 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
+import net.minecraft.scoreboard.Scoreboard;
+import net.minecraft.scoreboard.ScoreboardCriterion;
+import net.minecraft.scoreboard.ScoreboardObjective;
+import net.minecraft.scoreboard.ScoreboardDisplaySlot;
+import net.minecraft.network.packet.s2c.play.ScoreboardObjectiveUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardDisplayS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardScoreUpdateS2CPacket;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -46,6 +53,8 @@ public final class KingModeServer implements ModInitializer {
     private static final List<AuctionListing> AUCTION_LISTINGS = new ArrayList<>();
     private static final Map<String, java.math.BigInteger> SELL_PRICES = new ConcurrentHashMap<>();
     private static final Map<String, java.math.BigInteger> SHOP_PRICES = new ConcurrentHashMap<>();
+    private static final Map<UUID, Scoreboard> PLAYER_SCOREBOARDS = new ConcurrentHashMap<>();
+    private static final Map<UUID, ScoreboardObjective> PLAYER_OBJECTIVES = new ConcurrentHashMap<>();
     private static long playtimeTickCounter = 0L;
     private static long autosaveTickCounter = 0L;
 
@@ -88,6 +97,43 @@ public final class KingModeServer implements ModInitializer {
         String lastMessageFrom = "";
     }
 
+    private static void updatePlayerScoreboard(ServerPlayerEntity player) {
+        UUID id = player.getUuid();
+        ScoreboardObjective objective = PLAYER_OBJECTIVES.get(id);
+        if (objective == null) {
+            Scoreboard board = new Scoreboard();
+            String objectiveName = "km" + id.toString().replace("-", "").substring(0, 13);
+            objective = board.addObjective(objectiveName, ScoreboardCriterion.DUMMY,
+                Text.literal("§6§lKINGMODE"), ScoreboardCriterion.RenderType.INTEGER, false, null);
+            PLAYER_SCOREBOARDS.put(id, board);
+            PLAYER_OBJECTIVES.put(id, objective);
+            player.networkHandler.sendPacket(new ScoreboardObjectiveUpdateS2CPacket(objective, 0));
+            player.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(ScoreboardDisplaySlot.SIDEBAR, objective));
+        }
+        Account a = account(player);
+        String[] lines = {
+            "§eMONEY: §f" + format(a.money) + " VND",
+            "§bSHARD: §f" + a.shards,
+            "§cKILLS: §f" + a.kills,
+            "§7DEATHS: §f" + a.deaths,
+            "§dKEY: §f" + a.keys,
+            "§aPLAYED: §f" + formatPlaytime(a.playedSeconds),
+            "§6TEAM: §f" + (a.team == null ? "None" : a.team),
+            "§6§lKingMode"
+        };
+        for (int i = 0; i < lines.length; i++) {
+            player.networkHandler.sendPacket(new ScoreboardScoreUpdateS2CPacket(
+                "km_line_" + i, objective.getName(), lines.length - i,
+                java.util.Optional.of(Text.literal(lines[i])), java.util.Optional.empty()));
+        }
+    }
+
+    private static String formatPlaytime(long seconds) {
+        long hours = seconds / 3600L;
+        long minutes = (seconds % 3600L) / 60L;
+        return hours + "h " + minutes + "m";
+    }
+
     private static Account account(ServerPlayerEntity player) {
         return ACCOUNTS.computeIfAbsent(player.getUuid(), id -> new Account());
     }
@@ -96,7 +142,19 @@ public final class KingModeServer implements ModInitializer {
     public void onInitialize() {
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); loadMarket(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); saveMarket(); TPA_REQUESTS.clear(); });
-        ServerTickEvents.END_SERVER_TICK.register(s -> { TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis()); if (++playtimeTickCounter >= 20L) { playtimeTickCounter = 0L; for (ServerPlayerEntity online : s.getPlayerManager().getPlayerList()) { account(online).playedSeconds++; } } if (++autosaveTickCounter >= 1200L) { autosaveTickCounter = 0L; save(); } });
+        ServerTickEvents.END_SERVER_TICK.register(s -> {
+            TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis());
+            if (++playtimeTickCounter >= 20L) {
+                playtimeTickCounter = 0L;
+                for (ServerPlayerEntity online : s.getPlayerManager().getPlayerList()) {
+                    account(online).playedSeconds++;
+                    updatePlayerScoreboard(online);
+                }
+                PLAYER_SCOREBOARDS.keySet().removeIf(id -> s.getPlayerManager().getPlayer(id) == null);
+                PLAYER_OBJECTIVES.keySet().removeIf(id -> s.getPlayerManager().getPlayer(id) == null);
+            }
+            if (++autosaveTickCounter >= 1200L) { autosaveTickCounter = 0L; save(); }
+        });
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
             if (entity instanceof ServerPlayerEntity victim && damageSource.getAttacker() instanceof ServerPlayerEntity killer
                     && !victim.getUuid().equals(killer.getUuid())) {
