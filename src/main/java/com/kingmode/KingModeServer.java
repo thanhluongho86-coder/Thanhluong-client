@@ -169,6 +169,7 @@ public final class KingModeServer implements ModInitializer {
                 @Override public void onSlotClick(int slotIndex, int button, SlotActionType actionType, PlayerEntity clicker) {
                     if (slotIndex >= 0 && slotIndex < size && button == 0 && actionType == SlotActionType.PICKUP
                             && clicker instanceof ServerPlayerEntity serverPlayer) {
+                        serverPlayer.closeHandledScreen();
                         onClick.accept(slotIndex);
                     }
                 }
@@ -271,7 +272,8 @@ public final class KingModeServer implements ModInitializer {
             return;
         }
         if (EVENT_ITEMS.isEmpty()) {
-            player.sendMessage(Text.literal("§eChưa có sự kiện nào!"));
+            openMenu(player, "§6§lKINGMODE §8- §fEVENT SHOP", 6, Collections.emptyList(), slot -> {});
+            player.sendMessage(Text.literal("§eChưa có vật phẩm sự kiện nào."));
             return;
         }
         List<EventItem> items = new ArrayList<>(EVENT_ITEMS);
@@ -347,6 +349,7 @@ public final class KingModeServer implements ModInitializer {
             icons.add(icon);
         }
         if (icons.isEmpty()) {
+            openMenu(player, "§6§lKINGMODE §8- §fSELL", 6, Collections.emptyList(), slot -> {});
             player.sendMessage(Text.literal("§eTúi đồ không có vật phẩm nào được hệ thống thu mua."));
             return;
         }
@@ -606,8 +609,8 @@ public final class KingModeServer implements ModInitializer {
                 java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
                 net.minecraft.util.math.BlockPos spawn = world.getSpawnPoint().getPos();
                 for (int attempt = 0; attempt < 12; attempt++) {
-                    int x = spawn.getX() + random.nextInt(-2500, 2501);
-                    int z = spawn.getZ() + random.nextInt(-2500, 2501);
+                    int x = (int) Math.floor(p.getX()) + random.nextInt(-500, 501);
+                    int z = (int) Math.floor(p.getZ()) + random.nextInt(-500, 501);
                     net.minecraft.util.math.BlockPos probe = new net.minecraft.util.math.BlockPos(x, world.getBottomY(), z);
                     if (!world.isChunkLoaded(probe)) continue;
                     int y = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, x, z);
