@@ -127,8 +127,8 @@ public final class KingModeServer implements ModInitializer {
                         return 0;
                     }
                     a.money = a.money.subtract(amount); recipient.money = recipient.money.add(amount); save();
-                    from.sendMessage(Text.literal("§aĐã chuyển " + format(amount) + " VND cho " + to.getName().getString() + ".");
-                    to.sendMessage(Text.literal("§aBạn nhận được " + format(amount) + " VND từ " + from.getName().getString() + ".");
+                    from.sendMessage(Text.literal("§aĐã chuyển " + format(amount) + " VND cho " + to.getName().getString() + "."));
+                    to.sendMessage(Text.literal("§aBạn nhận được " + format(amount) + " VND từ " + from.getName().getString() + "."));
                     return 1;
                 }))));
             dispatcher.register(CommandManager.literal("msg")
