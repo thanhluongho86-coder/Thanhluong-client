@@ -8,6 +8,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.server.MinecraftServer;
@@ -92,6 +93,14 @@ public final class KingModeServer implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); loadMarket(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); saveMarket(); TPA_REQUESTS.clear(); });
         ServerTickEvents.END_SERVER_TICK.register(s -> { TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis()); if (++playtimeTickCounter >= 20L) { playtimeTickCounter = 0L; for (ServerPlayerEntity online : s.getPlayerManager().getPlayerList()) { account(online).playedSeconds++; } } if (++autosaveTickCounter >= 1200L) { autosaveTickCounter = 0L; save(); } });
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
+            if (entity instanceof ServerPlayerEntity victim && damageSource.getAttacker() instanceof ServerPlayerEntity killer
+                    && !victim.getUuid().equals(killer.getUuid())) {
+                account(killer).kills++;
+                save();
+                killer.sendMessage(Text.literal("§a+1 KILL §8| §fKILLS: §e" + account(killer).kills));
+            }
+        });
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
             account(newPlayer).deaths++;
             save();
@@ -495,9 +504,44 @@ public final class KingModeServer implements ModInitializer {
                             ctx.getSource().sendFeedback(() -> Text.literal("§aĐã đặt giá thu mua " + rawId + ": " + format(LongArgumentType.getLong(ctx, "price")) + " VND mỗi món."), true);
                             return 1;
                         })))));
-            dispatcher.register(CommandManager.literal("shard").executes(ctx -> {
+            dispatcher.register(CommandManager.literal("shard")
+                .executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    p.sendMessage(Text.literal("§bKingMode §8» §fShard: §d" + account(p).shards));
+                    return 1;
+                })
+                .then(CommandManager.literal("give")
+                    .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
+                    .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
+                        .then(CommandManager.argument("amount", LongArgumentType.longArg(1))
+                            .executes(ctx -> {
+                                ServerPlayerEntity target = net.minecraft.command.argument.EntityArgumentType.getPlayer(ctx, "player");
+                                long amount = LongArgumentType.getLong(ctx, "amount");
+                                Account targetAccount = account(target);
+                                if (Long.MAX_VALUE - targetAccount.shards < amount) {
+                                    ctx.getSource().sendError(Text.literal("Số shard vượt giới hạn."));
+                                    return 0;
+                                }
+                                targetAccount.shards += amount;
+                                save();
+                                target.sendMessage(Text.literal("§dBạn nhận được " + format(amount) + " SHARD."));
+                                ctx.getSource().sendFeedback(() -> Text.literal("§aĐã cộng " + format(amount) + " SHARD cho " + target.getName().getString() + "."), true);
+                                return 1;
+                            })))))
+            );
+            dispatcher.register(CommandManager.literal("key").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                p.sendMessage(Text.literal("§bKingMode §8» §fShard: §d" + account(p).shards));
+                p.sendMessage(Text.literal("§6KingMode §8» §fKey: §e" + account(p).keys));
+                return 1;
+            }));
+            dispatcher.register(CommandManager.literal("stats").executes(ctx -> {
+                ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                Account a = account(p);
+                p.sendMessage(Text.literal("§6§lKINGMODE STATS"));
+                p.sendMessage(Text.literal("§eMONEY: §a" + format(a.money) + " VND"));
+                p.sendMessage(Text.literal("§eSHARD: §d" + a.shards + " §8| §eKILLS: §c" + a.kills + " §8| §eDEATHS: §f" + a.deaths));
+                p.sendMessage(Text.literal("§eKEY: §6" + a.keys + " §8| §ePLAYED: §f" + (a.playedSeconds / 3600) + "h " + ((a.playedSeconds % 3600) / 60) + "m"));
+                p.sendMessage(Text.literal("§eTEAM: §b" + a.team));
                 return 1;
             }));
             dispatcher.register(CommandManager.literal("sethome")
