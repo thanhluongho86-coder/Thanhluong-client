@@ -285,8 +285,8 @@ public final class KingModeServer implements ModInitializer {
                         .executes(ctx -> { eventShopOpen = false; saveEventShopState(); ctx.getSource().sendFeedback(() -> Text.literal("§cĐã đóng shop event."), true); return 1; })));
             dispatcher.register(CommandManager.literal("rtp").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                net.minecraft.server.world.ServerWorld world = p.getServer().getOverworld();
-                if (p.getWorld() != world) {
+                net.minecraft.server.world.ServerWorld world = server.getOverworld();
+                if (p.getEntityWorld() != world) {
                     p.sendMessage(Text.literal("§c/rtp chỉ dùng được ở Overworld."));
                     return 0;
                 }
@@ -300,7 +300,7 @@ public final class KingModeServer implements ModInitializer {
                     if (world.getBlockState(floor).isSolidBlock(world, floor)
                             && world.getBlockState(feet).isAir()
                             && world.getBlockState(feet.up()).isAir()) {
-                        p.teleport(p.getServer(), world, x + 0.5, y, z + 0.5, java.util.Set.of(), p.getYaw(), p.getPitch());
+                        p.teleport(server, world, x + 0.5, y, z + 0.5, java.util.Set.of(), p.getYaw(), p.getPitch());
                         p.sendMessage(Text.literal("§aĐã dịch chuyển ngẫu nhiên đến §e" + x + ", " + y + ", " + z + "§a."));
                         return 1;
                     }
@@ -334,7 +334,7 @@ public final class KingModeServer implements ModInitializer {
                     target.sendMessage(Text.literal("§cNgười gửi đã ngoại tuyến."));
                     return 0;
                 }
-                requester.teleport(server, server.getWorld(target.getWorld().getRegistryKey()), target.getX(), target.getY(), target.getZ(), java.util.Set.of(), target.getYaw(), target.getPitch());
+                requester.teleport(server, server.getWorld(target.getEntityWorld().getRegistryKey()), target.getX(), target.getY(), target.getZ(), java.util.Set.of(), target.getYaw(), target.getPitch());
                 requester.sendMessage(Text.literal("§aYêu cầu TPA đã được chấp nhận."));
                 target.sendMessage(Text.literal("§aĐã chấp nhận yêu cầu TPA của " + requester.getName().getString() + "."));
                 return 1;
@@ -591,7 +591,7 @@ public final class KingModeServer implements ModInitializer {
                     long slot = LongArgumentType.getLong(ctx, "slot");
                     double[] pos = account(p).homes.get("home" + slot);
                     if (pos == null) { p.sendMessage(Text.literal("§cÔ nhà này chưa được lưu.")); return 0; }
-                    p.teleport(p.getServer(), p.getServer().getWorld(p.getWorld().getRegistryKey()), pos[0], pos[1], pos[2], java.util.Set.of(), (float)pos[3], (float)pos[4]);
+                    p.teleport(server, server.getWorld(p.getEntityWorld().getRegistryKey()), pos[0], pos[1], pos[2], java.util.Set.of(), (float)pos[3], (float)pos[4]);
                     p.sendMessage(Text.literal("§aĐã dịch chuyển về nhà số " + slot + "."));
                     return 1;
                 })));
@@ -650,7 +650,7 @@ public final class KingModeServer implements ModInitializer {
         for (int slot = 0; slot < player.getInventory().size(); slot++) {
             ItemStack existing = player.getInventory().getStack(slot);
             if (existing.isEmpty()) capacity += item.getMaxCount();
-            else if (ItemStack.canCombine(existing, probe)) capacity += Math.max(0, existing.getMaxCount() - existing.getCount());
+            else if (existing.getItem() == item) capacity += Math.max(0, existing.getMaxCount() - existing.getCount());
             if (capacity >= count) return true;
         }
         return false;
