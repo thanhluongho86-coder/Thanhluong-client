@@ -356,25 +356,134 @@ public final class KingModeServer implements ModInitializer {
     private static void openOrderMenu(ServerPlayerEntity player) {
         List<BuyOrder> orders = new ArrayList<>(BUY_ORDERS);
         List<ItemStack> icons = new ArrayList<>();
-        for (BuyOrder order : orders.subList(0, Math.min(53, orders.size()))) {
+        for (BuyOrder order : orders.subList(0, Math.min(45, orders.size()))) {
             Identifier id = Identifier.tryParse(order.itemId);
             Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
             boolean own = order.buyerUuid.equals(player.getUuidAsString());
             icons.add(menuIcon(item, (own ? "§a[ĐƠN CỦA BẠN] " : "§e") + order.remaining + "x " + order.itemId
                 + " §8| §a" + format(order.unitPrice) + "/món §8| §f" + order.buyerName));
         }
+        while (icons.size() < 45) icons.add(ItemStack.EMPTY);
+        icons.add(menuIcon(Items.BOOK, "§e[Đơn hàng của tôi]"));
         while (icons.size() < 53) icons.add(ItemStack.EMPTY);
-        icons.add(menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a[Tạo đơn hàng]"));
+        icons.add(menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a[Tạo đơn mua]"));
         openMenu(player, "§6§lKINGMODE §8- §fORDER", 6, icons, slot -> {
-            if (slot == 53) {
-                player.sendMessage(Text.literal("§aTạo đơn: §f/order create <item_id> <số_lượng> <giá_mỗi_món>"));
-                player.sendMessage(Text.literal("§7Ví dụ: /order create minecraft:diamond 16 5000"));
-            } else if (slot < orders.size() && slot < 53) {
+            if (slot == 53) openOrderItemPicker(player);
+            else if (slot == 45) openMyOrdersMenu(player);
+            else if (slot >= 0 && slot < Math.min(45, orders.size())) {
                 BuyOrder order = orders.get(slot);
-                if (order.buyerUuid.equals(player.getUuidAsString()))
-                    player.sendMessage(Text.literal("§eHủy đơn của bạn: §f/order cancel " + order.id));
-                else player.sendMessage(Text.literal("§eBán vật phẩm khớp đơn: §f/order fulfill " + order.id));
+                if (order.buyerUuid.equals(player.getUuidAsString())) openOrderCancelConfirm(player, order);
+                else openOrderFulfillConfirm(player, order);
             }
+        });
+    }
+
+    private static void openMyOrdersMenu(ServerPlayerEntity player) {
+        List<BuyOrder> ownOrders = BUY_ORDERS.stream()
+            .filter(o -> o.buyerUuid.equals(player.getUuidAsString())).toList();
+        List<ItemStack> icons = new ArrayList<>();
+        for (BuyOrder order : ownOrders.subList(0, Math.min(53, ownOrders.size()))) {
+            Identifier id = Identifier.tryParse(order.itemId);
+            Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
+            icons.add(menuIcon(item, "§c[Chọn để hủy] §f" + order.remaining + "x " + order.itemId
+                + " §8| §a" + format(order.unitPrice) + "/món"));
+        }
+        icons.add(menuIcon(Items.ARROW, "§7Quay lại danh sách đơn"));
+        openMenu(player, "§6ORDER §8- §fĐƠN CỦA BẠN", 6, icons, slot -> {
+            if (slot == 53) openOrderMenu(player);
+            else if (slot < ownOrders.size() && slot < 53) openOrderCancelConfirm(player, ownOrders.get(slot));
+        });
+    }
+
+    private static void openOrderItemPicker(ServerPlayerEntity player) {
+        List<Integer> inventorySlots = new ArrayList<>();
+        List<ItemStack> icons = new ArrayList<>();
+        for (int i = 0; i < player.getInventory().size(); i++) {
+            ItemStack stack = player.getInventory().getStack(i);
+            if (stack.isEmpty()) continue;
+            inventorySlots.add(i);
+            ItemStack icon = stack.copy();
+            icon.set(DataComponentTypes.CUSTOM_NAME, Text.literal("§eChọn " + Registries.ITEM.getId(stack.getItem())
+                + " §8| §fĐang có: " + stack.getCount()));
+            icons.add(icon);
+        }
+        if (icons.isEmpty()) {
+            player.sendMessage(Text.literal("§cBạn cần có vật phẩm trong túi để chọn loại hàng muốn mua."));
+            openOrderMenu(player);
+            return;
+        }
+        icons = new ArrayList<>(icons.subList(0, Math.min(53, icons.size())));
+        icons.add(menuIcon(Items.ARROW, "§7Quay lại"));
+        List<Integer> slots = new ArrayList<>(inventorySlots.subList(0, Math.min(53, inventorySlots.size())));
+        openMenu(player, "§6ORDER §8- §fCHỌN VẬT PHẨM", 6, icons, slot -> {
+            if (slot == 53) openOrderMenu(player);
+            else if (slot >= 0 && slot < slots.size()) {
+                ItemStack selected = player.getInventory().getStack(slots.get(slot));
+                if (!selected.isEmpty()) openOrderDraftMenu(player, Registries.ITEM.getId(selected.getItem()).toString(), 1, java.math.BigInteger.valueOf(1_000));
+            }
+        });
+    }
+
+    private static void openOrderDraftMenu(ServerPlayerEntity player, String itemId, int quantity, java.math.BigInteger unitPrice) {
+        int amount = Math.max(1, Math.min(2304, quantity));
+        java.math.BigInteger price = unitPrice.max(java.math.BigInteger.ONE);
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
+        Identifier id = Identifier.tryParse(itemId);
+        Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
+        icons.set(4, menuIcon(item, "§e" + itemId + " §8| §fSố lượng: " + amount));
+        icons.set(10, menuIcon(Items.RED_STAINED_GLASS_PANE, "§c-1 món"));
+        icons.set(11, menuIcon(Items.REDSTONE, "§c-16 món"));
+        icons.set(13, menuIcon(Items.PAPER, "§eGiá/món: §a" + format(price) + " VND"));
+        icons.set(15, menuIcon(Items.EMERALD, "§a+16 món"));
+        icons.set(16, menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a+1 món"));
+        icons.set(19, menuIcon(Items.RED_DYE, "§cGiảm 1K"));
+        icons.set(20, menuIcon(Items.REDSTONE_BLOCK, "§cGiảm 10K"));
+        icons.set(24, menuIcon(Items.EMERALD_BLOCK, "§aTăng 10K"));
+        icons.set(25, menuIcon(Items.LIME_DYE, "§aTăng 1K"));
+        icons.set(22, menuIcon(Items.LIME_CONCRETE, "§aTẠO ĐƠN - KÝ QUỸ " + format(price.multiply(java.math.BigInteger.valueOf(amount))) + " VND"));
+        icons.set(18, menuIcon(Items.BARRIER, "§cHỦY"));
+        openMenu(player, "§6ORDER §8- §fTHIẾT LẬP ĐƠN", 3, icons, slot -> {
+            int nextAmount = switch (slot) {
+                case 10 -> amount - 1;
+                case 11 -> amount - 16;
+                case 15 -> amount + 16;
+                case 16 -> amount + 1;
+                default -> amount;
+            };
+            java.math.BigInteger nextPrice = switch (slot) {
+                case 19 -> price.subtract(java.math.BigInteger.valueOf(1_000));
+                case 20 -> price.subtract(java.math.BigInteger.valueOf(10_000));
+                case 24 -> price.add(java.math.BigInteger.valueOf(10_000));
+                case 25 -> price.add(java.math.BigInteger.valueOf(1_000));
+                default -> price;
+            };
+            if (slot == 18) openOrderMenu(player);
+            else if (slot == 22) runPlayerCommand(player, "order create " + itemId + " " + amount + " " + price);
+            else if (slot == 10 || slot == 11 || slot == 15 || slot == 16 || slot == 19 || slot == 20 || slot == 24 || slot == 25)
+                openOrderDraftMenu(player, itemId, nextAmount, nextPrice);
+        });
+    }
+
+    private static void openOrderCancelConfirm(ServerPlayerEntity player, BuyOrder order) {
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(9, ItemStack.EMPTY));
+        java.math.BigInteger refund = order.unitPrice.multiply(java.math.BigInteger.valueOf(order.remaining));
+        icons.set(2, menuIcon(Items.PAPER, "§eHoàn lại: §a" + format(refund) + " VND"));
+        icons.set(3, menuIcon(Items.LIME_CONCRETE, "§aXÁC NHẬN HỦY"));
+        icons.set(5, menuIcon(Items.RED_CONCRETE, "§cKHÔNG"));
+        openMenu(player, "§c§lXÁC NHẬN HỦY ĐƠN", 1, icons, slot -> {
+            if (slot == 3) runPlayerCommand(player, "order cancel " + order.id);
+            else openMyOrdersMenu(player);
+        });
+    }
+
+    private static void openOrderFulfillConfirm(ServerPlayerEntity player, BuyOrder order) {
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(9, ItemStack.EMPTY));
+        icons.set(2, menuIcon(Items.PAPER, "§eCầm " + order.itemId + " trên tay để giao"));
+        icons.set(3, menuIcon(Items.LIME_CONCRETE, "§aXÁC NHẬN GIAO HÀNG"));
+        icons.set(5, menuIcon(Items.RED_CONCRETE, "§cKHÔNG"));
+        openMenu(player, "§6§lXÁC NHẬN KHỚP ĐƠN", 1, icons, slot -> {
+            if (slot == 3) runPlayerCommand(player, "order fulfill " + order.id);
+            else openOrderMenu(player);
         });
     }
 
