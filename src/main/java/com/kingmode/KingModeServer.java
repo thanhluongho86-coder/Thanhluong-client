@@ -755,7 +755,10 @@ public final class KingModeServer implements ModInitializer {
         try {
             Path file = eventShopFile();
             Files.createDirectories(file.getParent());
-            Files.writeString(file, GSON.toJson(EVENT_ITEMS));
+            Path temp = file.resolveSibling(file.getFileName().toString() + ".tmp");
+            Files.writeString(temp, GSON.toJson(EVENT_ITEMS));
+            try { Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE); }
+            catch (java.nio.file.AtomicMoveNotSupportedException ex) { Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
         } catch (Exception e) { System.err.println("[KingMode] Could not save event shop: " + e.getMessage()); }
     }
 
@@ -781,7 +784,10 @@ public final class KingModeServer implements ModInitializer {
             ACCOUNTS.forEach((id, a) -> out.put(id.toString(), a));
             Path file = dataFile();
             Files.createDirectories(file.getParent());
-            Files.writeString(file, GSON.toJson(out));
+            Path temp = file.resolveSibling(file.getFileName().toString() + ".tmp");
+            Files.writeString(temp, GSON.toJson(out));
+            try { Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE); }
+            catch (java.nio.file.AtomicMoveNotSupportedException ex) { Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
         } catch (Exception e) { System.err.println("[KingMode] Could not save data: " + e.getMessage()); }
     }
 }
