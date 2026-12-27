@@ -967,26 +967,46 @@ public final class KingModeServer implements ModInitializer {
         boolean changed = false;
         // Chỉ hạ các giá trị cũ mặc định; không ghi đè giá do chủ shop tự chỉnh.
         Map<String, java.math.BigInteger> previousPrices = Map.ofEntries(
-            Map.entry("minecraft:obsidian", java.math.BigInteger.valueOf(20_000)),
-            Map.entry("minecraft:nether_star", java.math.BigInteger.valueOf(2_000_000)),
-            Map.entry("minecraft:crying_obsidian", java.math.BigInteger.valueOf(35_000)),
-            Map.entry("minecraft:glowstone", java.math.BigInteger.valueOf(8_000)),
-            Map.entry("minecraft:totem_of_undying", java.math.BigInteger.valueOf(500_000)),
-            Map.entry("minecraft:ender_pearl", java.math.BigInteger.valueOf(15_000)),
-            Map.entry("minecraft:experience_bottle", java.math.BigInteger.valueOf(12_000)),
-            Map.entry("minecraft:arrow", java.math.BigInteger.valueOf(1_000)),
-            Map.entry("minecraft:blaze_rod", java.math.BigInteger.valueOf(15_000)),
+            Map.entry("minecraft:obsidian", java.math.BigInteger.valueOf(10_000)),
+            Map.entry("minecraft:nether_star", java.math.BigInteger.valueOf(30_000)),
+            Map.entry("minecraft:crying_obsidian", java.math.BigInteger.valueOf(10_000)),
+            Map.entry("minecraft:glowstone", java.math.BigInteger.valueOf(5_000)),
+            Map.entry("minecraft:totem_of_undying", java.math.BigInteger.valueOf(30_000)),
+            Map.entry("minecraft:ender_pearl", java.math.BigInteger.valueOf(5_000)),
+            Map.entry("minecraft:experience_bottle", java.math.BigInteger.valueOf(5_000)),
+            Map.entry("minecraft:arrow", java.math.BigInteger.valueOf(5_000)),
+            Map.entry("minecraft:blaze_rod", java.math.BigInteger.valueOf(10_000)),
             Map.entry("minecraft:nether_wart", java.math.BigInteger.valueOf(5_000)),
-            Map.entry("minecraft:magma_cream", java.math.BigInteger.valueOf(12_000)),
-            Map.entry("minecraft:fire_charge", java.math.BigInteger.valueOf(8_000)),
-            Map.entry("minecraft:ghast_tear", java.math.BigInteger.valueOf(80_000)),
-            Map.entry("minecraft:quartz", java.math.BigInteger.valueOf(4_000)),
-            Map.entry("minecraft:soul_sand", java.math.BigInteger.valueOf(3_000)),
-            Map.entry("minecraft:magma_block", java.math.BigInteger.valueOf(6_000)),
-            Map.entry("minecraft:respawn_anchor", java.math.BigInteger.valueOf(100_000))
+            Map.entry("minecraft:magma_cream", java.math.BigInteger.valueOf(8_000)),
+            Map.entry("minecraft:fire_charge", java.math.BigInteger.valueOf(5_000)),
+            Map.entry("minecraft:ghast_tear", java.math.BigInteger.valueOf(30_000)),
+            Map.entry("minecraft:quartz", java.math.BigInteger.valueOf(5_000)),
+            Map.entry("minecraft:soul_sand", java.math.BigInteger.valueOf(5_000)),
+            Map.entry("minecraft:magma_block", java.math.BigInteger.valueOf(5_000)),
+            Map.entry("minecraft:respawn_anchor", java.math.BigInteger.valueOf(30_000))
+        );
+        Map<String, java.math.BigInteger> interimPrices = Map.ofEntries(
+            Map.entry("minecraft:obsidian", java.math.BigInteger.valueOf(10_000)),
+            Map.entry("minecraft:nether_star", java.math.BigInteger.valueOf(500_000)),
+            Map.entry("minecraft:crying_obsidian", java.math.BigInteger.valueOf(15_000)),
+            Map.entry("minecraft:glowstone", java.math.BigInteger.valueOf(4_000)),
+            Map.entry("minecraft:totem_of_undying", java.math.BigInteger.valueOf(200_000)),
+            Map.entry("minecraft:ender_pearl", java.math.BigInteger.valueOf(7_000)),
+            Map.entry("minecraft:experience_bottle", java.math.BigInteger.valueOf(5_000)),
+            Map.entry("minecraft:arrow", java.math.BigInteger.valueOf(500)),
+            Map.entry("minecraft:blaze_rod", java.math.BigInteger.valueOf(7_000)),
+            Map.entry("minecraft:nether_wart", java.math.BigInteger.valueOf(2_000)),
+            Map.entry("minecraft:magma_cream", java.math.BigInteger.valueOf(5_000)),
+            Map.entry("minecraft:fire_charge", java.math.BigInteger.valueOf(3_000)),
+            Map.entry("minecraft:ghast_tear", java.math.BigInteger.valueOf(30_000)),
+            Map.entry("minecraft:quartz", java.math.BigInteger.valueOf(2_000)),
+            Map.entry("minecraft:soul_sand", java.math.BigInteger.valueOf(1_500)),
+            Map.entry("minecraft:magma_block", java.math.BigInteger.valueOf(3_000)),
+            Map.entry("minecraft:respawn_anchor", java.math.BigInteger.valueOf(40_000))
         );
         for (Map.Entry<String, java.math.BigInteger> entry : previousPrices.entrySet()) {
-            if (entry.getValue().equals(SHOP_PRICES.get(entry.getKey()))) {
+            java.math.BigInteger current = SHOP_PRICES.get(entry.getKey());
+            if (entry.getValue().equals(current) || interimPrices.get(entry.getKey()).equals(current)) {
                 SHOP_PRICES.put(entry.getKey(), defaults.get(entry.getKey()));
                 changed = true;
             }
