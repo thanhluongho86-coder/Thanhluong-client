@@ -348,7 +348,7 @@ public final class KingModeServer implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); loadMarket(); });
+        ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); loadMarket(); seedDefaultShopPrices(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); saveMarket(); TPA_REQUESTS.clear(); });
         ServerTickEvents.END_SERVER_TICK.register(s -> {
             TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis());
@@ -929,6 +929,49 @@ public final class KingModeServer implements ModInitializer {
             if (capacity >= count) return true;
         }
         return false;
+    }
+
+    private static void seedDefaultShopPrices() {
+        // Giá mặc định đề xuất theo danh mục trong ảnh; chủ shop có thể chỉnh bằng /shop price.
+        Map<String, java.math.BigInteger> defaults = Map.ofEntries(
+            // FOOD
+            Map.entry("minecraft:potato", java.math.BigInteger.valueOf(2_000)),
+            Map.entry("minecraft:sweet_berries", java.math.BigInteger.valueOf(3_000)),
+            Map.entry("minecraft:melon_slice", java.math.BigInteger.valueOf(2_000)),
+            Map.entry("minecraft:carrot", java.math.BigInteger.valueOf(3_000)),
+            Map.entry("minecraft:apple", java.math.BigInteger.valueOf(5_000)),
+            Map.entry("minecraft:cooked_chicken", java.math.BigInteger.valueOf(8_000)),
+            Map.entry("minecraft:cooked_beef", java.math.BigInteger.valueOf(10_000)),
+            Map.entry("minecraft:golden_carrot", java.math.BigInteger.valueOf(25_000)),
+            Map.entry("minecraft:golden_apple", java.math.BigInteger.valueOf(100_000)),
+            // GEAR
+            Map.entry("minecraft:obsidian", java.math.BigInteger.valueOf(20_000)),
+            Map.entry("minecraft:nether_star", java.math.BigInteger.valueOf(2_000_000)),
+            Map.entry("minecraft:crying_obsidian", java.math.BigInteger.valueOf(35_000)),
+            Map.entry("minecraft:glowstone", java.math.BigInteger.valueOf(8_000)),
+            Map.entry("minecraft:totem_of_undying", java.math.BigInteger.valueOf(500_000)),
+            Map.entry("minecraft:ender_pearl", java.math.BigInteger.valueOf(15_000)),
+            Map.entry("minecraft:experience_bottle", java.math.BigInteger.valueOf(12_000)),
+            Map.entry("minecraft:arrow", java.math.BigInteger.valueOf(1_000)),
+            // NETHER
+            Map.entry("minecraft:blaze_rod", java.math.BigInteger.valueOf(15_000)),
+            Map.entry("minecraft:nether_wart", java.math.BigInteger.valueOf(5_000)),
+            Map.entry("minecraft:magma_cream", java.math.BigInteger.valueOf(12_000)),
+            Map.entry("minecraft:fire_charge", java.math.BigInteger.valueOf(8_000)),
+            Map.entry("minecraft:ghast_tear", java.math.BigInteger.valueOf(80_000)),
+            Map.entry("minecraft:quartz", java.math.BigInteger.valueOf(4_000)),
+            Map.entry("minecraft:soul_sand", java.math.BigInteger.valueOf(3_000)),
+            Map.entry("minecraft:magma_block", java.math.BigInteger.valueOf(6_000)),
+            Map.entry("minecraft:crying_obsidian", java.math.BigInteger.valueOf(35_000))
+        );
+        boolean changed = false;
+        for (Map.Entry<String, java.math.BigInteger> entry : defaults.entrySet()) {
+            if (!SHOP_PRICES.containsKey(entry.getKey())) {
+                SHOP_PRICES.put(entry.getKey(), entry.getValue());
+                changed = true;
+            }
+        }
+        if (changed) saveMarket();
     }
 
     private static String shopCategory(String id) {
