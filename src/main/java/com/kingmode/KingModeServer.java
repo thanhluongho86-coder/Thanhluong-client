@@ -113,20 +113,22 @@ public final class KingModeServer implements ModInitializer {
             }));
             dispatcher.register(CommandManager.literal("pay")
                 .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
-                .then(CommandManager.argument("amount", LongArgumentType.longArg(1))
+                .then(CommandManager.argument("amount", StringArgumentType.word())
                 .executes(ctx -> {
                     ServerPlayerEntity from = ctx.getSource().getPlayerOrThrow();
                     ServerPlayerEntity to = net.minecraft.command.argument.EntityArgumentType.getPlayer(ctx, "player");
-                    long amount = LongArgumentType.getLong(ctx, "amount");
+                    java.math.BigInteger amount;
+                    try { amount = new java.math.BigInteger(StringArgumentType.getString(ctx, "amount")); }
+                    catch (NumberFormatException ex) { from.sendMessage(Text.literal("§cSố tiền không hợp lệ.")); return 0; }
                     Account a = account(from);
                     Account recipient = account(to);
-                    if (from.getUuid().equals(to.getUuid()) || a.money.compareTo(java.math.BigInteger.valueOf(amount)) < 0) {
-                        from.sendMessage(Text.literal("§cKhông thể chuyển tiền: số dư không đủ, người nhận không hợp lệ hoặc số dư người nhận đã đạt giới hạn."));
+                    if (amount.signum() <= 0 || from.getUuid().equals(to.getUuid()) || a.money.compareTo(amount) < 0) {
+                        from.sendMessage(Text.literal("§cKhông thể chuyển tiền: số tiền phải dương, đủ số dư và người nhận phải hợp lệ."));
                         return 0;
                     }
-                    a.money = a.money.subtract(java.math.BigInteger.valueOf(amount)); recipient.money = recipient.money.add(java.math.BigInteger.valueOf(amount)); save();
-                    from.sendMessage(Text.literal("§aĐã chuyển " + format(amount) + " VND cho " + to.getName().getString() + "."));
-                    to.sendMessage(Text.literal("§aBạn nhận được " + format(amount) + " VND từ " + from.getName().getString() + "."));
+                    a.money = a.money.subtract(amount); recipient.money = recipient.money.add(amount); save();
+                    from.sendMessage(Text.literal("§aĐã chuyển " + format(amount) + " VND cho " + to.getName().getString() + ".");
+                    to.sendMessage(Text.literal("§aBạn nhận được " + format(amount) + " VND từ " + from.getName().getString() + ".");
                     return 1;
                 }))));
             dispatcher.register(CommandManager.literal("msg")
