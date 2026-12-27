@@ -1211,8 +1211,22 @@ public final class KingModeServer implements ModInitializer {
     }
 
     private static java.math.BigInteger parsePositiveMoney(String raw) { try { java.math.BigInteger n = new java.math.BigInteger(raw); return n.signum() > 0 ? n : null; } catch (NumberFormatException ex) { return null; } }
-    private static String format(long n) { return String.format("%,d", n).replace(',', '.'); }
-    private static String format(java.math.BigInteger n) { return String.format("%,d", n).replace(',', '.'); }
+    private static String format(long n) { return format(java.math.BigInteger.valueOf(n)); }
+    private static String format(java.math.BigInteger n) {
+        if (n == null) return "0";
+        java.math.BigInteger abs = n.abs();
+        java.math.BigInteger thousand = java.math.BigInteger.valueOf(1_000L);
+        java.math.BigInteger million = java.math.BigInteger.valueOf(1_000_000L);
+        java.math.BigInteger billion = java.math.BigInteger.valueOf(1_000_000_000L);
+        java.math.BigInteger divisor;
+        String suffix;
+        if (abs.compareTo(billion) >= 0) { divisor = billion; suffix = "B"; }
+        else if (abs.compareTo(million) >= 0) { divisor = million; suffix = "M"; }
+        else if (abs.compareTo(thousand) >= 0) { divisor = thousand; suffix = "K"; }
+        else return n.toString();
+        java.math.BigDecimal value = new java.math.BigDecimal(n).divide(new java.math.BigDecimal(divisor), 1, java.math.RoundingMode.DOWN).stripTrailingZeros();
+        return value.toPlainString() + suffix;
+    }
 
     private static Path dataFile() { return server.getRunDirectory().resolve("config/kingmode-data.json"); }
     private static synchronized void load() {
