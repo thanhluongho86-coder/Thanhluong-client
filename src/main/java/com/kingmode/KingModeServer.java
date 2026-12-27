@@ -541,7 +541,11 @@ public final class KingModeServer implements ModInitializer {
                     List<AuctionListing> loaded = GSON.fromJson(root.get("listings"), new TypeToken<List<AuctionListing>>(){}.getType());
                     AUCTION_LISTINGS.clear(); if (loaded != null) AUCTION_LISTINGS.addAll(loaded);
                 }
-                if (root.has("shopPrices")) {\n                    Map<String, Long> loadedShopPrices = GSON.fromJson(root.get("shopPrices"), new TypeToken<Map<String, Long>>(){}.getType());\n                    SHOP_PRICES.clear(); if (loadedShopPrices != null) SHOP_PRICES.putAll(loadedShopPrices);\n                }\n                if (root.has("sellPrices")) {
+                if (root.has("shopPrices")) {
+                    Map<String, Long> loadedShopPrices = GSON.fromJson(root.get("shopPrices"), new TypeToken<Map<String, Long>>(){}.getType());
+                    SHOP_PRICES.clear(); if (loadedShopPrices != null) SHOP_PRICES.putAll(loadedShopPrices);
+                }
+                if (root.has("sellPrices")) {
                     Map<String, Long> loadedPrices = GSON.fromJson(root.get("sellPrices"), new TypeToken<Map<String, Long>>(){}.getType());
                     SELL_PRICES.clear(); if (loadedPrices != null) SELL_PRICES.putAll(loadedPrices);
                 }
@@ -554,7 +558,8 @@ public final class KingModeServer implements ModInitializer {
             Path file = marketFile(); Files.createDirectories(file.getParent());
             com.google.gson.JsonObject root = new com.google.gson.JsonObject();
             root.add("listings", GSON.toJsonTree(AUCTION_LISTINGS));
-            root.add("sellPrices", GSON.toJsonTree(SELL_PRICES));\n            root.add("shopPrices", GSON.toJsonTree(SHOP_PRICES));
+            root.add("sellPrices", GSON.toJsonTree(SELL_PRICES));
+            root.add("shopPrices", GSON.toJsonTree(SHOP_PRICES));
             Files.writeString(file, GSON.toJson(root));
         } catch (Exception e) { System.err.println("[KingMode] Could not save market: " + e.getMessage()); }
     }
