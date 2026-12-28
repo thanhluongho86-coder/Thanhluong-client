@@ -159,8 +159,9 @@ public final class KingModeServer implements ModInitializer {
                 Text.literal("§6§lKINGMODE"), ScoreboardCriterion.RenderType.INTEGER, false, null);
             PLAYER_SCOREBOARDS.put(id, board);
             PLAYER_OBJECTIVES.put(id, objective);
+            // Objective creation must only be sent once per client connection.
+            player.networkHandler.sendPacket(new ScoreboardObjectiveUpdateS2CPacket(objective, 0));
         }
-        player.networkHandler.sendPacket(new ScoreboardObjectiveUpdateS2CPacket(objective, 0));
         player.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(ScoreboardDisplaySlot.SIDEBAR, objective));
         String[] lines = {
             "§eMONEY: §f" + format(a.money) + " VND",
@@ -910,7 +911,10 @@ public final class KingModeServer implements ModInitializer {
             openAuthMenu(player);
         }));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, s) -> {
-            UNAUTHENTICATED.remove(handler.getPlayer().getUuid());
+            UUID playerId = handler.getPlayer().getUuid();
+            UNAUTHENTICATED.remove(playerId);
+            PLAYER_OBJECTIVES.remove(playerId);
+            PLAYER_SCOREBOARDS.remove(playerId);
         });
         ServerTickEvents.END_SERVER_TICK.register(s -> {
             for (Map.Entry<UUID, double[]> entry : UNAUTHENTICATED.entrySet()) {
