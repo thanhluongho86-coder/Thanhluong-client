@@ -546,7 +546,7 @@ public final class KingModeServer implements ModInitializer {
                     openOrderDraftMenu(player, itemId, amount, price);
                 } else openOrderDraftMenu(player, itemId, amount, entered);
             });
-            else if (slot == 22) runPlayerCommand(player, "order create " + itemId + " " + amount + " " + price);
+            else if (slot == 22) createBuyOrder(player, itemId, amount, price);
             else if (slot == 10 || slot == 11 || slot == 15 || slot == 16 || slot == 19 || slot == 20 || slot == 24 || slot == 25)
                 openOrderDraftMenu(player, itemId, nextAmount, nextPrice);
         });
@@ -583,7 +583,7 @@ public final class KingModeServer implements ModInitializer {
     private static void openSellMenu(ServerPlayerEntity player) {
         List<Integer> inventorySlots = new ArrayList<>();
         List<ItemStack> icons = new ArrayList<>();
-        for (int slot = 0; slot < player.getInventory().size(); slot++) {
+        for (int slot = 0; slot < player.getInventory().size() && icons.size() < 45; slot++) {
             ItemStack stack = player.getInventory().getStack(slot);
             if (stack.isEmpty()) continue;
             String itemId = Registries.ITEM.getId(stack.getItem()).toString();
@@ -600,7 +600,10 @@ public final class KingModeServer implements ModInitializer {
             player.sendMessage(Text.literal("§eTúi đồ không có vật phẩm nào được hệ thống thu mua."));
             return;
         }
+        while (icons.size() < 53) icons.add(ItemStack.EMPTY);
+        icons.add(menuIcon(Items.HOPPER, "§c[BÁN TẤT CẢ VẬT PHẨM] §8- §eBán mọi món hệ thống thu mua"));
         openMenu(player, "§6§lKINGMODE §8- §fSELL", 6, icons, slot -> {
+            if (slot == 53) { sellAllItems(player); return; }
             if (slot < 0 || slot >= inventorySlots.size()) return;
             ItemStack held = player.getInventory().getStack(inventorySlots.get(slot));
             if (held.isEmpty()) { player.sendMessage(Text.literal("§cVật phẩm không còn trong túi đồ.")); return; }
@@ -622,6 +625,87 @@ public final class KingModeServer implements ModInitializer {
             player.sendMessage(Text.literal("§aĐã bán " + count + "x " + itemId + ", nhận " + format(total) + " VND."));
             openSellMenu(player);
         });
+    }
+
+
+    private static void createBuyOrder(ServerPlayerEntity player, String rawItemId, int quantity, java.math.BigInteger unitPrice) {
+        Identifier identifier = Identifier.tryParse(rawItemId);
+        Item item = identifier == null ? Items.AIR : Registries.ITEM.get(identifier);
+        if (item == Items.AIR || quantity < 1 || quantity > 2304 || unitPrice == null || unitPrice.signum() <= 0) {
+            player.sendMessage(Text.literal("§cVật phẩm, số lượng hoặc giá không hợp lệ."));
+            return;
+        }
+        java.math.BigInteger total = unitPrice.multiply(java.math.BigInteger.valueOf(quantity));
+        Account a = account(player);
+        if (a.money.compareTo(total) < 0) {
+            player.sendMessage(Text.literal("§cKhông đủ tiền ký quỹ. Cần " + format(total) + " VND, số dư của bạn: " + format(a.money) + " VND."));
+            openOrderDraftMenu(player, Registries.ITEM.getId(item).toString(), quantity, unitPrice);
+            return;
+        }
+        BuyOrder order = new BuyOrder(UUID.randomUUID().toString(), Registries.ITEM.getId(item).toString(),
+            quantity, unitPrice, player.getUuidAsString(), player.getName().getString());
+        a.money = a.money.subtract(total);
+        BUY_ORDERS.add(order);
+        if (!saveMarket() || !save()) {
+            BUY_ORDERS.remove(order);
+            a.money = a.money.add(total);
+            save(); saveMarket();
+            player.sendMessage(Text.literal("§cKhông lưu được đơn; tiền đã được hoàn lại."));
+            return;
+        }
+        player.sendMessage(Text.literal("§aĐã tạo đơn mua " + quantity + "x " + order.itemId
+            + ". Giá/món: " + format(unitPrice) + " VND. Tổng ký quỹ: " + format(total) + " VND."));
+        openOrderMenu(player);
+    }
+
+    private static void sellAllItems(ServerPlayerEntity player) {
+        java.math.BigInteger total = java.math.BigInteger.ZERO;
+        int soldStacks = 0;
+        int soldItems = 0;
+        List<ItemStack> rollback = new ArrayList<>();
+        for (int slot = 0; slot < player.getInventory().size(); slot++) {
+            ItemStack stack = player.getInventory().getStack(slot);
+            if (stack.isEmpty()) continue;
+            java.math.BigInteger unit = getSellUnitPrice(stack);
+            if (unit == null || unit.signum() <= 0) continue;
+            int count = stack.getCount();
+            total = total.add(unit.multiply(java.math.BigInteger.valueOf(count)));
+            soldStacks++;
+            soldItems += count;
+            rollback.add(stack.copy());
+            stack.setCount(0);
+        }
+        if (soldItems == 0) {
+            player.sendMessage(Text.literal("§eKhông có vật phẩm hợp lệ để bán."));
+            return;
+        }
+        Account a = account(player);
+        a.money = a.money.add(total);
+        if (!save()) {
+            a.money = a.money.subtract(total);
+            for (ItemStack stack : rollback) player.getInventory().insertStack(stack.copy());
+            player.sendMessage(Text.literal("§cKhông lưu được giao dịch; đã hoàn tác."));
+            return;
+        }
+        player.sendMessage(Text.literal("§aĐã bán tất cả: " + soldItems + " vật phẩm (" + soldStacks
+            + " stack), nhận " + format(total) + " VND."));
+        openSellMenu(player);
+    }
+
+    private static void openTeamMenu(ServerPlayerEntity player) {
+        String team = account(player).team;
+        if (team == null || team.equals("None")) {
+            player.sendMessage(Text.literal("§eBạn chưa ở trong team. Dùng /team create <tên> để tạo team."));
+            return;
+        }
+        List<ItemStack> icons = new ArrayList<>();
+        for (ServerPlayerEntity member : server.getPlayerManager().getPlayerList()) {
+            if (team.equalsIgnoreCase(account(member).team)) {
+                icons.add(menuIcon(Items.PLAYER_HEAD, "§e" + member.getName().getString() + " §8- §aĐang trực tuyến"));
+            }
+        }
+        if (icons.isEmpty()) icons.add(menuIcon(Items.BARRIER, "§cKhông có thành viên trực tuyến"));
+        openMenu(player, "§6§lTEAM §8- §f" + team, 6, icons, slot -> {});
     }
 
     private static void openHomeMenu(ServerPlayerEntity player) {
@@ -1009,6 +1093,7 @@ public final class KingModeServer implements ModInitializer {
                 return removed ? 1 : 0;
             }));
             dispatcher.register(CommandManager.literal("team")
+                .executes(ctx -> { openTeamMenu(ctx.getSource().getPlayerOrThrow()); return 1; })
                 .then(CommandManager.literal("create")
                     .then(CommandManager.argument("name", StringArgumentType.word()).executes(ctx -> {
                         ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
@@ -1027,7 +1112,7 @@ public final class KingModeServer implements ModInitializer {
                         p.sendMessage(Text.literal("§aĐã tạo team " + name + "."));
                         return 1;
                     })))
-                .then(CommandManager.literal("invite")
+                .then(CommandManager.literal("addplayer")
                     .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player()).executes(ctx -> {
                         ServerPlayerEntity inviter = ctx.getSource().getPlayerOrThrow();
                         ServerPlayerEntity invited = net.minecraft.command.argument.EntityArgumentType.getPlayer(ctx, "player");
@@ -1037,10 +1122,10 @@ public final class KingModeServer implements ModInitializer {
                         account(invited).invitedTeam = teamName;
                         save();
                         inviter.sendMessage(Text.literal("§aĐã mời " + invited.getName().getString() + " vào team " + teamName + "."));
-                        invited.sendMessage(Text.literal("§eBạn được mời vào team " + teamName + ". Dùng §a/team accept §eđể tham gia."));
+                        invited.sendMessage(Text.literal("§eBạn được mời vào team " + teamName + ". Dùng §a/team join §eđể chấp nhận hoặc §c/team no §eđể từ chối."));
                         return 1;
                     })))
-                .then(CommandManager.literal("accept").executes(ctx -> {
+                .then(CommandManager.literal("join").executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     Account joining = account(p);
                     String invitedTeam = joining.invitedTeam;
@@ -1050,6 +1135,19 @@ public final class KingModeServer implements ModInitializer {
                     if (!exists) { joining.invitedTeam = ""; save(); p.sendMessage(Text.literal("§cTeam này không còn tồn tại.")); return 0; }
                     joining.team = invitedTeam; joining.invitedTeam = ""; save();
                     p.sendMessage(Text.literal("§aBạn đã tham gia team " + invitedTeam + "."));
+                    return 1;
+                }))
+                .then(CommandManager.literal("no").executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    Account a = account(p);
+                    if (a.invitedTeam == null || a.invitedTeam.isBlank()) {
+                        p.sendMessage(Text.literal("§cBạn không có lời mời team đang chờ."));
+                        return 0;
+                    }
+                    String declined = a.invitedTeam;
+                    a.invitedTeam = "";
+                    save();
+                    p.sendMessage(Text.literal("§eBạn đã từ chối lời mời vào team " + declined + "."));
                     return 1;
                 }))
                 .then(CommandManager.literal("leave").executes(ctx -> {
