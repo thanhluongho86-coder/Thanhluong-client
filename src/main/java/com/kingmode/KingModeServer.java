@@ -1150,6 +1150,7 @@ public final class KingModeServer implements ModInitializer {
             String type = name.contains("Lồng Skeleton KingMode") ? "skeleton" : name.contains("Lồng Creeper KingMode") ? "creeper" : "";
             if (type.isEmpty()) return ActionResult.PASS;
             BlockPos placePos = hit.getBlockPos().offset(hit.getSide());
+            if (isInsideLoginProtection(world, placePos)) return ActionResult.FAIL;
             if (!world.getBlockState(placePos).isAir()) {
                 serverPlayer.sendMessage(Text.literal("§cKhông có chỗ trống để đặt lồng."));
                 return ActionResult.FAIL;
@@ -1216,6 +1217,12 @@ public final class KingModeServer implements ModInitializer {
                 LOGIN_CENTER_X + 51, LOGIN_CENTER_Y + 51, LOGIN_CENTER_Z + 51);
             for (ItemEntity dropped : overworld.getEntitiesByClass(ItemEntity.class, loginProtectionBox,
                     item -> isInsideLoginProtection(overworld, item.getBlockPos()))) dropped.discard();
+            for (ServerPlayerEntity nearby : s.getPlayerManager().getPlayerList()) {
+                if (nearby.getEntityWorld() == overworld && isInsideLoginProtection(overworld, nearby.getBlockPos())
+                        && nearby.interactionManager.getGameMode() != GameMode.ADVENTURE) {
+                    nearby.changeGameMode(GameMode.ADVENTURE);
+                }
+            }
             for (Map.Entry<UUID, double[]> entry : UNAUTHENTICATED.entrySet()) {
                 ServerPlayerEntity lockedPlayer = s.getPlayerManager().getPlayer(entry.getKey());
                 if (lockedPlayer == null) { UNAUTHENTICATED.remove(entry.getKey()); continue; }
