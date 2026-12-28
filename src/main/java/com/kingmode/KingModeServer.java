@@ -1121,7 +1121,7 @@ public final class KingModeServer implements ModInitializer {
     @Override
     public void onInitialize() {
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
-            if (world.isClient || hand != Hand.MAIN_HAND || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
+            if (world.isClient() || hand != Hand.MAIN_HAND || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
             ItemStack held = serverPlayer.getMainHandStack();
             String name = held.getName().getString();
             String type = name.contains("Lồng Skeleton KingMode") ? "skeleton" : name.contains("Lồng Creeper KingMode") ? "creeper" : "";
@@ -1141,7 +1141,7 @@ public final class KingModeServer implements ModInitializer {
             return ActionResult.SUCCESS;
         });
         AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
-            if (world.isClient || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
+            if (world.isClient() || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
             CageRecord record = CAGES.get(cageKey(world.getRegistryKey().getValue().toString(), pos));
             if (record == null) return ActionResult.PASS;
             openCageContents(serverPlayer, world, pos, record);
