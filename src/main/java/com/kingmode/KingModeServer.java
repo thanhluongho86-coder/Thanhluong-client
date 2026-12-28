@@ -11,6 +11,12 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.command.v2.ServerCommandEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.Hand;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.inventory.Inventory;
 import net.minecraft.world.GameMode;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -87,6 +93,9 @@ public final class KingModeServer implements ModInitializer {
     private static long playtimeTickCounter = 0L;
     private static long autosaveTickCounter = 0L;
     private static final Map<UUID, double[]> SHARD_LAST_POSITIONS = new ConcurrentHashMap<>();
+    private static final Map<String, CageRecord> CAGES = new ConcurrentHashMap<>();
+    private static long cageTickCounter = 0L;
+    private static final SecureRandom CAGE_RANDOM = new SecureRandom();
 
     private static final class TeleportRequest {
         final UUID requester;
@@ -134,6 +143,13 @@ public final class KingModeServer implements ModInitializer {
             this.id=id; this.itemId=itemId; this.remaining=remaining; this.unitPrice=unitPrice;
             this.buyerUuid=buyerUuid; this.buyerName=buyerName;
         }
+    }
+
+    private static final class CageRecord {
+        String dimension;
+        long pos;
+        String type;
+        CageRecord(String dimension, long pos, String type) { this.dimension = dimension; this.pos = pos; this.type = type; }
     }
 
     private static final class Account {
@@ -240,6 +256,85 @@ public final class KingModeServer implements ModInitializer {
 
     private static void runPlayerCommand(ServerPlayerEntity player, String command) {
         server.getCommandManager().parseAndExecute(player.getCommandSource(), command);
+    }
+
+    private static String cageKey(String dimension, BlockPos pos) { return dimension + ":" + pos.asLong(); }
+
+    private static void openCageContents(ServerPlayerEntity player, World world, BlockPos pos, CageRecord record) {
+        net.minecraft.block.entity.BlockEntity blockEntity = world.getBlockEntity(pos);
+        if (!(blockEntity instanceof Inventory inventory)) {
+            player.sendMessage(Text.literal("§cKhông đọc được lồng này."));
+            return;
+        }
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
+        int shown = 0;
+        for (int i = 0; i < inventory.size() && shown < 27; i++) {
+            ItemStack stack = inventory.getStack(i);
+            if (!stack.isEmpty()) {
+                ItemStack view = stack.copy();
+                view.set(DataComponentTypes.CUSTOM_NAME, Text.literal("§e" + stack.getName().getString() + " §8x" + stack.getCount()));
+                icons.set(shown++, view);
+            }
+        }
+        if (shown == 0) icons.set(13, menuIcon(Items.BARRIER, "§7Lồng chưa có vật phẩm."));
+        openMenu(player, record.type.equals("skeleton") ? "§eLỒNG SKELETON" : "§aLỒNG CREEPER", 3, icons, slot -> {});
+    }
+
+    private static void tickCages(MinecraftServer currentServer) {
+        for (CageRecord record : CAGES.values()) {
+            Identifier id = Identifier.tryParse(record.dimension);
+            if (id == null) continue;
+            ServerWorld world = currentServer.getWorld(RegistryKey.of(RegistryKeys.WORLD, id));
+            if (world == null) continue;
+            BlockPos pos = BlockPos.fromLong(record.pos);
+            if (!(world.getBlockEntity(pos) instanceof Inventory inventory)) continue;
+            int amount = 2 + CAGE_RANDOM.nextInt(4);
+            for (int i = 0; i < amount; i++) {
+                Item item;
+                if ("skeleton".equals(record.type)) {
+                    Item[] drops = {Items.BONE, Items.ARROW};
+                    item = drops[CAGE_RANDOM.nextInt(drops.length)];
+                } else item = Items.GUNPOWDER;
+                ItemStack drop = new ItemStack(item);
+                boolean inserted = false;
+                for (int slot = 0; slot < inventory.size(); slot++) {
+                    ItemStack current = inventory.getStack(slot);
+                    if (current.isEmpty()) {
+                        inventory.setStack(slot, drop);
+                        inserted = true;
+                        break;
+                    }
+                    if (ItemStack.areItemsAndComponentsEqual(current, drop) && current.getCount() < current.getMaxCount()) {
+                        current.increment(1);
+                        inserted = true;
+                        break;
+                    }
+                }
+                if (!inserted) break;
+            }
+            inventory.markDirty();
+        }
+    }
+
+    private static Path cagesFile() { return server.getRunDirectory().resolve("config/kingmode-cages.json"); }
+    private static synchronized void loadCages() {
+        try {
+            Path file = cagesFile();
+            Files.createDirectories(file.getParent());
+            if (Files.exists(file)) {
+                Map<String, CageRecord> loaded = GSON.fromJson(Files.readString(file), new TypeToken<Map<String, CageRecord>>(){}.getType());
+                CAGES.clear();
+                if (loaded != null) CAGES.putAll(loaded);
+            }
+        } catch (Exception e) { System.err.println("[KingMode] Could not load cages: " + e.getMessage()); }
+    }
+    private static synchronized void saveCages() {
+        if (server == null) return;
+        try {
+            Path file = cagesFile();
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, GSON.toJson(CAGES));
+        } catch (Exception e) { System.err.println("[KingMode] Could not save cages: " + e.getMessage()); }
     }
 
     private static int openShardShop(ServerPlayerEntity player) {
@@ -1014,8 +1109,35 @@ public final class KingModeServer implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); loadMarket(); seedDefaultShopPrices(); });
-        ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); saveMarket(); TPA_REQUESTS.clear(); UNAUTHENTICATED.clear(); });
+        UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
+            if (world.isClient || hand != Hand.MAIN_HAND || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
+            ItemStack held = serverPlayer.getMainHandStack();
+            String name = held.getName().getString();
+            String type = name.contains("Lồng Skeleton KingMode") ? "skeleton" : name.contains("Lồng Creeper KingMode") ? "creeper" : "";
+            if (type.isEmpty()) return ActionResult.PASS;
+            BlockPos placePos = hit.getBlockPos().offset(hit.getSide());
+            if (!world.getBlockState(placePos).isAir()) {
+                serverPlayer.sendMessage(Text.literal("§cKhông có chỗ trống để đặt lồng."));
+                return ActionResult.FAIL;
+            }
+            if (!world.setBlockState(placePos, Blocks.BARREL.getDefaultState())) return ActionResult.FAIL;
+            String dimension = world.getRegistryKey().getValue().toString();
+            CageRecord record = new CageRecord(dimension, placePos.asLong(), type);
+            CAGES.put(cageKey(dimension, placePos), record);
+            held.decrement(1);
+            saveCages();
+            serverPlayer.sendMessage(Text.literal("§aĐã đặt lồng " + type + ". Mỗi 5 giây sẽ tạo 2–5 vật phẩm, không sinh quái."));
+            return ActionResult.SUCCESS;
+        });
+        AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
+            if (world.isClient || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
+            CageRecord record = CAGES.get(cageKey(world.getRegistryKey().getValue().toString(), pos));
+            if (record == null) return ActionResult.PASS;
+            openCageContents(serverPlayer, world, pos, record);
+            return ActionResult.SUCCESS;
+        });
+        ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); loadMarket(); loadCages(); seedDefaultShopPrices(); });
+        ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); saveMarket(); saveCages(); TPA_REQUESTS.clear(); UNAUTHENTICATED.clear(); });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> s.execute(() -> {
             ServerPlayerEntity player = handler.getPlayer();
             Account data = account(player);
@@ -1066,6 +1188,10 @@ public final class KingModeServer implements ModInitializer {
                     lockedPlayer.teleport(s.getOverworld(), pos[0], pos[1], pos[2],
                         java.util.Set.of(), (float) pos[3], (float) pos[4], false);
                 }
+            }
+            if (++cageTickCounter >= 100L) {
+                cageTickCounter = 0L;
+                tickCages(s);
             }
             TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis());
             java.util.Iterator<Map.Entry<UUID, PendingHomeTeleport>> homeIterator = HOME_TELEPORTS.entrySet().iterator();
@@ -1385,6 +1511,11 @@ public final class KingModeServer implements ModInitializer {
                 .then(CommandManager.literal("key").executes(ctx -> openKeyShop(ctx.getSource().getPlayerOrThrow()))
                     .then(CommandManager.literal("buy").then(CommandManager.argument("type", StringArgumentType.word())
                         .executes(ctx -> buyKeyCage(ctx.getSource().getPlayerOrThrow(), StringArgumentType.getString(ctx, "type")))))));
+            dispatcher.register(CommandManager.literal("key").executes(ctx -> {
+                ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                p.sendMessage(Text.literal("§6KingMode §8» §fKEY: §e" + account(p).keys));
+                return 1;
+            }));
             dispatcher.register(CommandManager.literal("order")
                 .executes(ctx -> { openOrderMenu(ctx.getSource().getPlayerOrThrow()); return 1; })
                 .then(CommandManager.literal("search")
