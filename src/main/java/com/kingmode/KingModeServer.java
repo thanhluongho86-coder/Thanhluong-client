@@ -1543,6 +1543,8 @@ public final class KingModeServer implements ModInitializer {
                                 if (a.money.compareTo(total) < 0) {
                                     p.sendMessage(Text.literal("§cKhông đủ tiền ký quỹ. Cần " + format(total) + " VND.")); return 0;
                                 }
+                                long ownOrders = BUY_ORDERS.stream().filter(o -> o.buyerUuid.equals(p.getUuidAsString())).count();
+                                if (ownOrders >= 16) { p.sendMessage(Text.literal("§cBạn chỉ được tạo tối đa 16 đơn ORDER đang hoạt động.")); return 0; }
                                 BuyOrder order = new BuyOrder(UUID.randomUUID().toString(), Registries.ITEM.getId(item).toString(),
                                     (int)quantity, price, p.getUuidAsString(), p.getName().getString());
                                 a.money = a.money.subtract(total);
