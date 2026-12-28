@@ -382,7 +382,7 @@ public final class KingModeServer implements ModInitializer {
 
     private static void addShardEnchantment(ServerPlayerEntity player, ItemStack stack,
             net.minecraft.registry.RegistryKey<net.minecraft.enchantment.Enchantment> key, int level) {
-        stack.addEnchantment(player.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT).getEntry(key).orElseThrow(), level);
+        stack.addEnchantment(player.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT).getEntry(key.getValue()).orElseThrow(), level);
     }
 
     private static int buyShardGear(ServerPlayerEntity player, int slot) {
@@ -1584,8 +1584,8 @@ public final class KingModeServer implements ModInitializer {
                     if (from.getUuid().equals(to.getUuid())) return 0;
                     account(from).lastMessageFrom = to.getUuid().toString();
                     account(to).lastMessageFrom = from.getUuid().toString();
-                    from.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING, 0.7F, 1.4F);
-                    to.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING, 0.7F, 1.0F);
+                    from.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(),  0.7F, 1.4F);
+                    to.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(),  0.7F, 1.0F);
                     from.sendMessage(Text.literal("§d[me → " + to.getName().getString() + "] §f" + message));
                     to.sendMessage(Text.literal("§d[" + from.getName().getString() + " → me] §f" + message));
                     return 1;
@@ -1704,7 +1704,7 @@ public final class KingModeServer implements ModInitializer {
                         .executes(ctx -> buyShardBeds(ctx.getSource().getPlayerOrThrow(), (int)LongArgumentType.getLong(ctx, "amount"))))))
                 .then(guardedLiteral("key").executes(ctx -> openKeyShop(ctx.getSource().getPlayerOrThrow()))
                     .then(guardedLiteral("buy").then(CommandManager.argument("type", StringArgumentType.word())
-                        .executes(ctx -> buyKeyCage(ctx.getSource().getPlayerOrThrow(), StringArgumentType.getString(ctx, "type")))))));
+                        .executes(ctx -> buyKeyCage(ctx.getSource().getPlayerOrThrow(), StringArgumentType.getString(ctx, "type"), "1"))))));
             dispatcher.register(guardedLiteral("key").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 p.sendMessage(Text.literal("§6KingMode §8» §fKEY: §e" + account(p).keys));
@@ -1835,8 +1835,8 @@ public final class KingModeServer implements ModInitializer {
                             return 1;
                         }
                         TPA_REQUESTS.put(to.getUuid(), new TeleportRequest(from.getUuid()));
-                        from.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING, 0.8F, 0.9F);
-                        to.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.2F);
+                        from.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(),  0.8F, 0.9F);
+                        to.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(),  0.8F, 1.2F);
                         from.sendMessage(Text.literal("§aĐã gửi yêu cầu dịch chuyển đến " + to.getName().getString() + "."));
                         to.sendMessage(Text.literal("§e" + from.getName().getString() + " muốn dịch chuyển đến bạn. Dùng §a/tpaccept §ehoặc §c/tpdeny§e. Yêu cầu hết hạn sau 60 giây."));
                         return 1;
