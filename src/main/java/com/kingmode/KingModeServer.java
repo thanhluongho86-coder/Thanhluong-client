@@ -355,6 +355,9 @@ public final class KingModeServer implements ModInitializer {
         if (amount < 1 || amount > 6 || a.purchasedBeds + amount > 6) { player.sendMessage(Text.literal("§cBạn chỉ có thể mua tối đa 6 giường bổ sung.")); return 0; }
         long total = 1500L * amount;
         if (a.shards < total) { player.sendMessage(Text.literal("§cKhông đủ SHARD. Cần " + total + " SHARD.")); return 0; }
+        if (!canFit(player, Items.WHITE_BED, amount)) { player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ nhận giường.")); return 0; }
+        ItemStack beds = new ItemStack(Items.WHITE_BED, amount);
+        if (!player.getInventory().insertStack(beds) || !beds.isEmpty()) { player.sendMessage(Text.literal("§cKhông thể thêm giường vào túi đồ.")); return 0; }
         a.shards -= total; a.purchasedBeds += amount; save();
         player.sendMessage(Text.literal("§aĐã mua " + amount + " giường. Bạn có " + (3+a.purchasedBeds) + " ô /home."));
         return 1;
