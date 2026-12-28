@@ -60,6 +60,7 @@ import net.minecraft.world.Heightmap;
 import net.minecraft.block.Blocks;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.sound.SoundEvents;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -359,15 +360,72 @@ public final class KingModeServer implements ModInitializer {
 
     private static int openShardShop(ServerPlayerEntity player) {
         Account a = account(player);
-        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(9, ItemStack.EMPTY));
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
         icons.set(4, menuIcon(Items.WHITE_BED, "§dGiường mở thêm ô /home §8- §e1.500 SHARD"));
         icons.set(8, menuIcon(Items.PAPER, "§fĐã mua: §e" + a.purchasedBeds + "/6 §8| §fÔ nhà: " + (3+a.purchasedBeds)));
-        openMenu(player, "§6SHOP §8- §dSHARD", 1, icons, slot -> {
+        icons.set(10, menuIcon(Items.NETHERITE_HELMET, "§eMũ Netherite phù phép tối đa §8- §e1.500 SHARD"));
+        icons.set(11, menuIcon(Items.NETHERITE_CHESTPLATE, "§eÁo Netherite phù phép tối đa §8- §e1.500 SHARD"));
+        icons.set(12, menuIcon(Items.NETHERITE_LEGGINGS, "§eQuần Netherite phù phép tối đa §8- §e1.500 SHARD"));
+        icons.set(13, menuIcon(Items.NETHERITE_BOOTS, "§eGiày Netherite phù phép tối đa §8- §e1.500 SHARD"));
+        icons.set(15, menuIcon(Items.MACE, "§6Mace phù phép tối đa §8- §e2.500 SHARD"));
+        icons.set(16, menuIcon(Items.TRIDENT, "§bTrident phù phép tối đa §8- §e2.000 SHARD"));
+        openMenu(player, "§6SHOP §8- §dSHARD", 3, icons, slot -> {
             if (slot == 4) openOrderTextInput(player, "SHOP SHARD", "Số giường (1-6)", raw -> {
                 try { buyShardBeds(player, Integer.parseInt(raw)); }
                 catch (NumberFormatException ex) { player.sendMessage(Text.literal("§cSố lượng không hợp lệ.")); }
             });
+            else if (slot >= 10 && slot <= 13) buyShardGear(player, slot);
+            else if (slot == 15 || slot == 16) buyShardGear(player, slot);
         });
+        return 1;
+    }
+
+    private static void addShardEnchantment(ServerPlayerEntity player, ItemStack stack,
+            net.minecraft.registry.RegistryKey<net.minecraft.enchantment.Enchantment> key, int level) {
+        stack.addEnchantment(player.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT).getEntry(key).orElseThrow(), level);
+    }
+
+    private static int buyShardGear(ServerPlayerEntity player, int slot) {
+        ItemStack gear;
+        long price;
+        switch (slot) {
+            case 10 -> { gear = new ItemStack(Items.NETHERITE_HELMET); price = 1500; }
+            case 11 -> { gear = new ItemStack(Items.NETHERITE_CHESTPLATE); price = 1500; }
+            case 12 -> { gear = new ItemStack(Items.NETHERITE_LEGGINGS); price = 1500; }
+            case 13 -> { gear = new ItemStack(Items.NETHERITE_BOOTS); price = 1500; }
+            case 15 -> { gear = new ItemStack(Items.MACE); price = 2500; }
+            case 16 -> { gear = new ItemStack(Items.TRIDENT); price = 2000; }
+            default -> { return 0; }
+        }
+        if (account(player).shards < price) { player.sendMessage(Text.literal("§cKhông đủ SHARD. Cần " + price + " SHARD.")); return 0; }
+        if (!canFit(player, gear.getItem(), 1)) { player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ.")); return 0; }
+        if (slot >= 10 && slot <= 13) {
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.PROTECTION, 4);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.UNBREAKING, 3);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.MENDING, 1);
+            if (slot == 13) {
+                addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.FEATHER_FALLING, 4);
+                addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.DEPTH_STRIDER, 3);
+                addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.SOUL_SPEED, 3);
+            }
+        } else if (slot == 15) {
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.DENSITY, 5);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.BREACH, 4);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.WIND_BURST, 3);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.UNBREAKING, 3);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.MENDING, 1);
+        } else {
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.LOYALTY, 3);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.IMPALING, 5);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.CHANNELING, 1);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.UNBREAKING, 3);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.MENDING, 1);
+        }
+        if (!player.getInventory().insertStack(gear) || !gear.isEmpty()) { player.sendMessage(Text.literal("§cKhông thể thêm vật phẩm vào túi đồ.")); return 0; }
+        account(player).shards -= price;
+        save();
+        player.sendMessage(Text.literal("§aĐã mua trang bị phù phép với giá " + price + " SHARD."));
+        player.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8F, 1.2F);
         return 1;
     }
     private static int buyShardBeds(ServerPlayerEntity player, int amount) {
