@@ -58,6 +58,7 @@ import net.minecraft.util.math.Box;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.world.Heightmap;
 import net.minecraft.block.Blocks;
+import net.minecraft.sound.SoundEvents;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -381,22 +382,28 @@ public final class KingModeServer implements ModInitializer {
         return 1;
     }
     private static int openKeyShop(ServerPlayerEntity player) {
-        List<ItemStack> icons = List.of(menuIcon(Items.SPAWNER, "§eLồng Skeleton §8- §65 KEY"), menuIcon(Items.SPAWNER, "§aLồng Creeper §8- §65 KEY"));
+        List<ItemStack> icons = List.of(menuIcon(Items.SPAWNER, "§eLồng Skeleton §8- §65 KEY/cái"), menuIcon(Items.SPAWNER, "§aLồng Creeper §8- §65 KEY/cái"));
         openMenu(player, "§6SHOP §8- §eKEY", 1, icons, slot -> {
-            if (slot == 0) buyKeyCage(player, "skeleton");
-            else if (slot == 1) buyKeyCage(player, "creeper");
+            if (slot == 0) openOrderTextInput(player, "MUA LỒNG SKELETON", "Số lượng muốn mua", raw -> buyKeyCage(player, "skeleton", raw));
+            else if (slot == 1) openOrderTextInput(player, "MUA LỒNG CREEPER", "Số lượng muốn mua", raw -> buyKeyCage(player, "creeper", raw));
         });
         return 1;
     }
-    private static int buyKeyCage(ServerPlayerEntity player, String type) {
+    private static int buyKeyCage(ServerPlayerEntity player, String type, String rawAmount) {
         String normalized = type.toLowerCase(java.util.Locale.ROOT);
-        if (!normalized.equals("skeleton") && !normalized.equals("creeper")) { player.sendMessage(Text.literal("§cLoại lồng không hợp lệ.")); return 0; }
+        int amount;
+        try { amount = Integer.parseInt(rawAmount.trim()); } catch (NumberFormatException ex) { amount = 0; }
+        if ((!normalized.equals("skeleton") && !normalized.equals("creeper")) || amount < 1 || amount > 2304) {
+            player.sendMessage(Text.literal("§cLoại lồng hoặc số lượng không hợp lệ (1-2304).")); return 0;
+        }
         Account a = account(player);
-        if (a.keys < 5) { player.sendMessage(Text.literal("§cMỗi lồng cần 5 KEY.")); return 0; }
-        ItemStack cage = new ItemStack(Items.SPAWNER);
+        long total = 5L * amount;
+        if (a.keys < total) { player.sendMessage(Text.literal("§cCần " + total + " KEY để mua " + amount + " lồng.")); return 0; }
+        if (!canFit(player, Items.SPAWNER, amount)) { player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ.")); return 0; }
+        ItemStack cage = new ItemStack(Items.SPAWNER, amount);
         cage.set(DataComponentTypes.CUSTOM_NAME, Text.literal(normalized.equals("skeleton") ? "§eLồng Skeleton KingMode" : "§aLồng Creeper KingMode"));
-        if (!player.getInventory().insertStack(cage)) { player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ.")); return 0; }
-        a.keys -= 5; save(); player.sendMessage(Text.literal("§aĐã mua lồng " + normalized + " với giá 5 KEY."));
+        if (!player.getInventory().insertStack(cage) || !cage.isEmpty()) { player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ.")); return 0; }
+        a.keys -= total; save(); player.sendMessage(Text.literal("§aĐã mua " + amount + " lồng " + normalized + " với giá " + total + " KEY."));
         return 1;
     }
 
@@ -536,15 +543,49 @@ public final class KingModeServer implements ModInitializer {
             icons.set(i - start, icon);
         }
         if (page > 0) icons.set(45, menuIcon(Items.ARROW, "§e← Trang trước"));
+        icons.set(46, menuIcon(Items.BOOK, "§e[VẬT PHẨM ĐÃ ĐĂNG] §fQuản lý tin của bạn"));
         icons.set(49, menuIcon(Items.PAPER, "§fTrang §e" + (page + 1) + "§f/§e" + pageCount + " §8| §f" + listings.size() + " tin"));
         if (page + 1 < pageCount) icons.set(52, menuIcon(Items.ARROW, "§aTrang sau →"));
         openMenu(player, "§6§lKINGMODE §8- §fAH §7(" + (page + 1) + "/" + pageCount + ")", 6, icons, slot -> {
             if (slot == 45 && page > 0) openAuctionMenu(player, page - 1);
+            else if (slot == 46) openMyListingsMenu(player);
             else if (slot == 52 && page + 1 < pageCount) openAuctionMenu(player, page + 1);
             else if (slot >= 0 && slot < end - start) {
                 AuctionListing listing = listings.get(start + slot);
                 if (listing.sellerUuid.equals(player.getUuidAsString())) runPlayerCommand(player, "ah cancel " + listing.id);
                 else openPurchaseConfirm(player, "§6AH", icons.get(slot).getItem(), "ah buy " + listing.id, 1, listing.price);
+            }
+        });
+    }
+
+    private static void openMyListingsMenu(ServerPlayerEntity player) {
+        List<AuctionListing> own = AUCTION_LISTINGS.stream().filter(listing -> listing.sellerUuid.equals(player.getUuidAsString())).toList();
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(54, ItemStack.EMPTY));
+        for (int i = 0; i < Math.min(53, own.size()); i++) {
+            AuctionListing listing = own.get(i);
+            ItemStack icon = ItemStack.EMPTY;
+            try { if (listing.itemData != null && !listing.itemData.isBlank())
+                icon = ItemStack.CODEC.parse(RegistryOps.of(JsonOps.INSTANCE, server.getRegistryManager()), JsonParser.parseString(listing.itemData)).getOrThrow();
+            } catch (Exception ignored) {}
+            if (icon.isEmpty()) {
+                Identifier id = Identifier.tryParse(listing.itemId);
+                icon = new ItemStack(id == null ? Items.BARRIER : Registries.ITEM.get(id), Math.max(1, Math.min(64, listing.count)));
+            }
+            icon.set(DataComponentTypes.CUSTOM_NAME, Text.literal("§c[Chọn để hủy] §f" + listing.count + "x " + listing.itemId + " §8| §a" + format(listing.price) + " VND"));
+            icons.set(i, icon);
+        }
+        icons.set(53, menuIcon(Items.ARROW, "§7Quay lại /ah"));
+        openMenu(player, "§6AH §8- §eVẬT PHẨM ĐÃ ĐĂNG", 6, icons, slot -> {
+            if (slot == 53) openAuctionMenu(player);
+            else if (slot >= 0 && slot < Math.min(53, own.size())) {
+                AuctionListing listing = own.get(slot);
+                List<ItemStack> confirm = new ArrayList<>(Collections.nCopies(9, ItemStack.EMPTY));
+                confirm.set(3, menuIcon(Items.LIME_CONCRETE, "§aCÓ - HỦY TIN & NHẬN LẠI VẬT PHẨM"));
+                confirm.set(5, menuIcon(Items.RED_CONCRETE, "§cKHÔNG - GIỮ TIN ĐĂNG"));
+                openMenu(player, "§cXÁC NHẬN HỦY TIN AH", 1, confirm, choice -> {
+                    if (choice == 3) runPlayerCommand(player, "ah cancel " + listing.id);
+                    else openMyListingsMenu(player);
+                });
             }
         });
     }
