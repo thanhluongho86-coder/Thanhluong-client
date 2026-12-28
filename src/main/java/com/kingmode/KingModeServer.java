@@ -806,6 +806,29 @@ public final class KingModeServer implements ModInitializer {
         });
     }
 
+
+    private static void openAuthMenu(ServerPlayerEntity player) {
+        boolean registered = account(player).passwordHash != null && !account(player).passwordHash.isBlank();
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(9, ItemStack.EMPTY));
+        icons.set(3, menuIcon(registered ? Items.WRITABLE_BOOK : Items.BOOK,
+            registered ? "§aĐĂNG NHẬP - /dn <mật khẩu>" : "§eĐĂNG KÝ - /dk <mật khẩu> <nhập lại>"));
+        icons.set(5, menuIcon(Items.PAPER, "§fHướng dẫn: nhập lệnh trong khung chat"));
+        openMenu(player, "§6§lKINGMODE §8- §cXÁC THỰC TÀI KHOẢN", 1, icons, slot -> {
+            if (slot == 3) {
+                if (registered) openPasswordLogin(player);
+                else openPasswordSetup(player);
+            } else {
+                player.sendMessage(Text.literal(registered
+                    ? "§eDùng /dn <mật khẩu> để đăng nhập."
+                    : "§eDùng /dk <mật khẩu> <nhập lại mật khẩu> để đăng ký."));
+                openAuthMenu(player);
+            }
+        });
+        player.sendMessage(Text.literal(registered
+            ? "§eTài khoản đã có mật khẩu. Dùng /dn <mật khẩu> để đăng nhập."
+            : "§eTài khoản mới. Dùng /dk <mật khẩu> <nhập lại mật khẩu> để đăng ký."));
+    }
+
     private static boolean isKingModeAdmin(ServerPlayerEntity player) {
         return ADMIN_NAME.equalsIgnoreCase(player.getName().getString());
     }
@@ -820,17 +843,23 @@ public final class KingModeServer implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); saveMarket(); TPA_REQUESTS.clear(); UNAUTHENTICATED.clear(); });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> s.execute(() -> {
             ServerPlayerEntity player = handler.getPlayer();
-            Account data = account(player);
             UNAUTHENTICATED.put(player.getUuid(), new double[]{player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch()});
-            if (data.passwordHash == null || data.passwordHash.isBlank()) {
-                player.sendMessage(Text.literal("§6KingMode §8» §eBạn cần tạo mật khẩu để bảo vệ tài khoản."));
-                openPasswordSetup(player);
-            } else {
-                player.sendMessage(Text.literal("§6KingMode §8» §eNhập mật khẩu để đăng nhập."));
-                openPasswordLogin(player);
-            }
+            player.setVelocity(0.0, 0.0, 0.0);
+            openAuthMenu(player);
         }));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, s) -> {
+            UNAUTHENTICATED.remove(handler.getPlayer().getUuid());
+        });
         ServerTickEvents.END_SERVER_TICK.register(s -> {
+            for (Map.Entry<UUID, double[]> entry : UNAUTHENTICATED.entrySet()) {
+                ServerPlayerEntity lockedPlayer = s.getPlayerManager().getPlayer(entry.getKey());
+                if (lockedPlayer == null) { UNAUTHENTICATED.remove(entry.getKey()); continue; }
+                double[] pos = entry.getValue();
+                lockedPlayer.setVelocity(0.0, 0.0, 0.0);
+                lockedPlayer.fallDistance = 0.0F;
+                lockedPlayer.teleport(s.getWorld(lockedPlayer.getEntityWorld().getRegistryKey()),
+                    pos[0], pos[1], pos[2], java.util.Set.of(), (float) pos[3], (float) pos[4], false);
+            }
             TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis());
             java.util.Iterator<Map.Entry<UUID, PendingHomeTeleport>> homeIterator = HOME_TELEPORTS.entrySet().iterator();
             while (homeIterator.hasNext()) {
@@ -882,6 +911,61 @@ public final class KingModeServer implements ModInitializer {
             save();
         });
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+            dispatcher.register(CommandManager.literal("dk")
+                .then(CommandManager.argument("password", StringArgumentType.word())
+                    .then(CommandManager.argument("confirm", StringArgumentType.word()).executes(ctx -> {
+                        ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
+                        String password = StringArgumentType.getString(ctx, "password");
+                        String confirm = StringArgumentType.getString(ctx, "confirm");
+                        Account data = account(player);
+                        if (!UNAUTHENTICATED.containsKey(player.getUuid())) {
+                            player.sendMessage(Text.literal("§cBạn đã đăng nhập rồi."));
+                            return 0;
+                        }
+                        if (data.passwordHash != null && !data.passwordHash.isBlank()) {
+                            player.sendMessage(Text.literal("§cTài khoản đã có mật khẩu. Hãy dùng /dn <mật khẩu>."));
+                            return 0;
+                        }
+                        if (password.length() < 6 || password.length() > 64) {
+                            player.sendMessage(Text.literal("§cMật khẩu phải dài từ 6 đến 64 ký tự."));
+                            return 0;
+                        }
+                        if (!password.equals(confirm)) {
+                            player.sendMessage(Text.literal("§cHai mật khẩu không khớp. Hãy nhập lại /dk."));
+                            return 0;
+                        }
+                        data.passwordHash = hashPassword(password);
+                        if (!save()) {
+                            data.passwordHash = "";
+                            player.sendMessage(Text.literal("§cKhông lưu được mật khẩu. Vui lòng thử lại."));
+                            return 0;
+                        }
+                        UNAUTHENTICATED.remove(player.getUuid());
+                        player.sendMessage(Text.literal("§aĐăng ký và đăng nhập thành công! Bạn đã được vào chơi."));
+                        return 1;
+                    }))));
+            dispatcher.register(CommandManager.literal("dn")
+                .then(CommandManager.argument("password", StringArgumentType.word()).executes(ctx -> {
+                    ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
+                    String password = StringArgumentType.getString(ctx, "password");
+                    Account data = account(player);
+                    if (!UNAUTHENTICATED.containsKey(player.getUuid())) {
+                        player.sendMessage(Text.literal("§cBạn đã đăng nhập rồi."));
+                        return 0;
+                    }
+                    if (data.passwordHash == null || data.passwordHash.isBlank()) {
+                        player.sendMessage(Text.literal("§cBạn chưa đăng ký. Hãy dùng /dk <mật khẩu> <nhập lại mật khẩu>."));
+                        return 0;
+                    }
+                    if (!verifyPassword(password, data.passwordHash)) {
+                        player.sendMessage(Text.literal("§cMật khẩu không đúng."));
+                        return 0;
+                    }
+                    UNAUTHENTICATED.remove(player.getUuid());
+                    player.sendMessage(Text.literal("§aĐăng nhập thành công! Bạn đã được vào chơi."));
+                    return 1;
+                })));
+
             dispatcher.register(CommandManager.literal("Gift")
                 .then(CommandManager.literal("Money")
                     .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
