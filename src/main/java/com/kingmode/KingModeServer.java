@@ -798,6 +798,8 @@ public final class KingModeServer implements ModInitializer {
                     return;
                 }
                 UNAUTHENTICATED.remove(player.getUuid());
+                applyNightVision(player);
+                updatePlayerScoreboard(player);
                 player.sendMessage(Text.literal("§aĐã tạo mật khẩu và đăng nhập thành công!"));
             });
         });
@@ -811,6 +813,8 @@ public final class KingModeServer implements ModInitializer {
                 return;
             }
             UNAUTHENTICATED.remove(player.getUuid());
+            applyNightVision(player);
+            updatePlayerScoreboard(player);
             player.sendMessage(Text.literal("§aĐăng nhập thành công. Chúc bạn chơi vui!"));
         });
     }
@@ -999,6 +1003,8 @@ public final class KingModeServer implements ModInitializer {
                             return 0;
                         }
                         UNAUTHENTICATED.remove(player.getUuid());
+                        applyNightVision(player);
+                        updatePlayerScoreboard(player);
                         player.sendMessage(Text.literal("§aĐăng ký và đăng nhập thành công! Bạn đã được vào chơi."));
                         return 1;
                     }))));
@@ -1020,6 +1026,8 @@ public final class KingModeServer implements ModInitializer {
                         return 0;
                     }
                     UNAUTHENTICATED.remove(player.getUuid());
+                    applyNightVision(player);
+                    updatePlayerScoreboard(player);
                     player.sendMessage(Text.literal("§aĐăng nhập thành công! Bạn đã được vào chơi."));
                     return 1;
                 })));
