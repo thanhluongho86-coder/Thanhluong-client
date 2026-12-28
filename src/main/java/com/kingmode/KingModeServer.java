@@ -163,7 +163,17 @@ public final class KingModeServer implements ModInitializer {
             player.networkHandler.sendPacket(new ScoreboardObjectiveUpdateS2CPacket(objective, 0));
         }
         player.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(ScoreboardDisplaySlot.SIDEBAR, objective));
-        String[] lines = {
+        String[] lines = eventShopOpen ? new String[] {
+            "§d§lSỰ KIỆN / SHOP EVENT",
+            "§eMONEY: §f" + format(a.money) + " VND",
+            "§bSHARD: §f" + a.shards,
+            "§cKILLS: §f" + a.kills,
+            "§7DEATHS: §f" + a.deaths,
+            "§dKEY: §f" + a.keys,
+            "§aPLAYED: §f" + formatPlaytime(a.playedSeconds),
+            "§6TEAM: §f" + (a.team == null ? "None" : a.team),
+            "§6§lKingMode"
+        } : new String[] {
             "§eMONEY: §f" + format(a.money) + " VND",
             "§bSHARD: §f" + a.shards,
             "§cKILLS: §f" + a.kills,
@@ -371,25 +381,35 @@ public final class KingModeServer implements ModInitializer {
         });
     }
 
-    private static void openOrderMenu(ServerPlayerEntity player) {
+    private static void openOrderMenu(ServerPlayerEntity player) { openOrderMenu(player, 0); }
+
+    private static void openOrderMenu(ServerPlayerEntity player, int requestedPage) {
         List<BuyOrder> orders = new ArrayList<>(BUY_ORDERS);
-        List<ItemStack> icons = new ArrayList<>();
-        for (BuyOrder order : orders.subList(0, Math.min(45, orders.size()))) {
+        int pageCount = Math.max(1, (orders.size() + 44) / 45);
+        int page = Math.max(0, Math.min(requestedPage, pageCount - 1));
+        int start = page * 45;
+        int end = Math.min(start + 45, orders.size());
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(54, ItemStack.EMPTY));
+        for (int i = start; i < end; i++) {
+            BuyOrder order = orders.get(i);
             Identifier id = Identifier.tryParse(order.itemId);
             Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
             boolean own = order.buyerUuid.equals(player.getUuidAsString());
-            icons.add(menuIcon(item, (own ? "§a[ĐƠN CỦA BẠN] " : "§e") + order.remaining + "x " + order.itemId
+            icons.set(i - start, menuIcon(item, (own ? "§a[ĐƠN CỦA BẠN] " : "§e") + order.remaining + "x " + order.itemId
                 + " §8| §a" + format(order.unitPrice) + "/món §8| §f" + order.buyerName));
         }
-        while (icons.size() < 45) icons.add(ItemStack.EMPTY);
-        icons.add(menuIcon(Items.BOOK, "§e[Đơn hàng của tôi]"));
-        while (icons.size() < 53) icons.add(ItemStack.EMPTY);
-        icons.add(menuIcon(Items.DIRT, "§a[Tạo đơn mua] §8- §fMở danh mục & tìm vật phẩm"));
-        openMenu(player, "§6§lKINGMODE §8- §fORDER", 6, icons, slot -> {
+        if (page > 0) icons.set(45, menuIcon(Items.ARROW, "§e← Trang trước"));
+        icons.set(46, menuIcon(Items.BOOK, "§e[Đơn hàng của tôi]"));
+        icons.set(49, menuIcon(Items.PAPER, "§fTrang §e" + (page + 1) + "§f/§e" + pageCount + " §8| §fTổng: " + orders.size() + " đơn"));
+        if (page + 1 < pageCount) icons.set(52, menuIcon(Items.ARROW, "§aTrang sau →"));
+        icons.set(53, menuIcon(Items.DIRT, "§a[Tạo đơn mua] §8- §fMở danh mục & tìm vật phẩm"));
+        openMenu(player, "§6§lKINGMODE §8- §fORDER §7(" + (page + 1) + "/" + pageCount + ")", 6, icons, slot -> {
             if (slot == 53) openOrderItemPicker(player, "", 0);
-            else if (slot == 45) openMyOrdersMenu(player);
-            else if (slot >= 0 && slot < Math.min(45, orders.size())) {
-                BuyOrder order = orders.get(slot);
+            else if (slot == 45 && page > 0) openOrderMenu(player, page - 1);
+            else if (slot == 52 && page + 1 < pageCount) openOrderMenu(player, page + 1);
+            else if (slot == 46) openMyOrdersMenu(player);
+            else if (slot >= 0 && slot < end - start) {
+                BuyOrder order = orders.get(start + slot);
                 if (order.buyerUuid.equals(player.getUuidAsString())) openOrderCancelConfirm(player, order);
                 else openOrderFulfillConfirm(player, order);
             }
