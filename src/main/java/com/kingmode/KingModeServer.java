@@ -54,6 +54,7 @@ import net.minecraft.world.World;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Box;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.world.Heightmap;
@@ -1338,6 +1339,33 @@ public final class KingModeServer implements ModInitializer {
         AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
             if (world.isClient() || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
             if (isInsideLoginProtection(world, pos)) return ActionResult.FAIL;
+            ItemStack heldTool = serverPlayer.getStackInHand(hand);
+            if (heldTool.isOf(Items.NETHERITE_PICKAXE)
+                    && heldTool.hasCustomName()
+                    && heldTool.getName().getString().contains("Cúp đào x3 khối")) {
+                net.minecraft.block.BlockState originState = world.getBlockState(pos);
+                if (!originState.isAir() && originState.getHardness(world, pos) >= 0
+                        && world.getBlockEntity(pos) == null) {
+                    Direction.Axis axis = direction.getAxis();
+                    for (int a = -1; a <= 1; a++) {
+                        for (int b = -1; b <= 1; b++) {
+                            if (a == 0 && b == 0) continue;
+                            BlockPos extra = switch (axis) {
+                                case X -> pos.add(0, a, b);
+                                case Y -> pos.add(a, 0, b);
+                                case Z -> pos.add(a, b, 0);
+                            };
+                            if (isInsideLoginProtection(world, extra)) continue;
+                            net.minecraft.block.BlockState extraState = world.getBlockState(extra);
+                            if (extraState.isOf(originState.getBlock())
+                                    && extraState.getHardness(world, extra) >= 0
+                                    && world.getBlockEntity(extra) == null) {
+                                world.breakBlock(extra, true, serverPlayer);
+                            }
+                        }
+                    }
+                }
+            }
             CageRecord record = CAGES.remove(cageKey(world.getRegistryKey().getValue().toString(), pos));
             if (record == null) return ActionResult.PASS;
             world.breakBlock(pos, false);
