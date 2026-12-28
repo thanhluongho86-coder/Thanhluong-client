@@ -10,7 +10,6 @@ import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.command.v2.ServerCommandEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.minecraft.util.ActionResult;
@@ -252,6 +251,11 @@ public final class KingModeServer implements ModInitializer {
         ItemStack stack = new ItemStack(item);
         stack.set(DataComponentTypes.CUSTOM_NAME, Text.literal(name));
         return stack;
+    }
+
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<ServerCommandSource> guardedLiteral(String name) {
+        return CommandManager.literal(name).requires(source ->
+            !(source.getEntity() instanceof ServerPlayerEntity player) || !UNAUTHENTICATED.containsKey(player.getUuid()));
     }
 
     private static void runPlayerCommand(ServerPlayerEntity player, String command) {
@@ -831,9 +835,12 @@ public final class KingModeServer implements ModInitializer {
             openOrderDraftMenu(player, Registries.ITEM.getId(item).toString(), quantity, unitPrice);
             return;
         }
-        long ownOrders = BUY_ORDERS.stream().filter(o -> o.buyerUuid.equals(p.getUuidAsString())).count();
-                                if (ownOrders >= 16) { p.sendMessage(Text.literal("§cBạn chỉ được tạo tối đa 16 đơn ORDER đang hoạt động.")); return 0; }
-                                BuyOrder order = new BuyOrder(UUID.randomUUID().toString(), Registries.ITEM.getId(item).toString(),
+        long ownOrders = BUY_ORDERS.stream().filter(o -> o.buyerUuid.equals(player.getUuidAsString())).count();
+        if (ownOrders >= 16) {
+            player.sendMessage(Text.literal("§cBạn chỉ được tạo tối đa 16 đơn ORDER đang hoạt động."));
+            return;
+        }
+        BuyOrder order = new BuyOrder(UUID.randomUUID().toString(), Registries.ITEM.getId(item).toString(),
             quantity, unitPrice, player.getUuidAsString(), player.getName().getString());
         a.money = a.money.subtract(total);
         BUY_ORDERS.add(order);
@@ -1172,13 +1179,6 @@ public final class KingModeServer implements ModInitializer {
             PLAYER_OBJECTIVES.remove(playerId);
             PLAYER_SCOREBOARDS.remove(playerId);
         });
-        ServerCommandEvents.ALLOW_COMMAND.register((source, command) -> {
-            if (source.getEntity() instanceof ServerPlayerEntity p && UNAUTHENTICATED.containsKey(p.getUuid())) {
-                String normalized = command.startsWith("/") ? command.substring(1) : command;
-                return normalized.startsWith("dk ") || normalized.startsWith("dn ");
-            }
-            return true;
-        });
         ServerTickEvents.END_SERVER_TICK.register(s -> {
             for (Map.Entry<UUID, double[]> entry : UNAUTHENTICATED.entrySet()) {
                 ServerPlayerEntity lockedPlayer = s.getPlayerManager().getPlayer(entry.getKey());
@@ -1326,8 +1326,8 @@ public final class KingModeServer implements ModInitializer {
                     return 1;
                 })));
 
-            dispatcher.register(CommandManager.literal("Gift")
-                .then(CommandManager.literal("Money")
+            dispatcher.register(guardedLiteral("Gift")
+                .then(guardedLiteral("Money")
                     .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
                         .then(CommandManager.argument("amount", StringArgumentType.word()).executes(ctx -> {
                             ServerPlayerEntity admin = ctx.getSource().getPlayerOrThrow();
@@ -1341,7 +1341,7 @@ public final class KingModeServer implements ModInitializer {
                             target.sendMessage(Text.literal("§aBạn nhận được " + format(amount) + " VND từ Admin."));
                             return 1;
                         }))))
-                .then(CommandManager.literal("item")
+                .then(guardedLiteral("item")
                     .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
                         .then(CommandManager.argument("quantity", LongArgumentType.longArg(1, 2304)).executes(ctx -> {
                             ServerPlayerEntity admin = ctx.getSource().getPlayerOrThrow();
@@ -1361,12 +1361,12 @@ public final class KingModeServer implements ModInitializer {
                             admin.sendMessage(Text.literal("§aĐã tặng " + quantity + "x " + Registries.ITEM.getId(held.getItem()) + " cho " + target.getName().getString() + "."));
                             return 1;
                         })))));
-            dispatcher.register(CommandManager.literal("balance").executes(ctx -> {
+            dispatcher.register(guardedLiteral("balance").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 p.sendMessage(Text.literal("§6KingMode §8» §eSố dư: §a" + format(account(p).money) + " VND"));
                 return 1;
             }));
-            dispatcher.register(CommandManager.literal("pay")
+            dispatcher.register(guardedLiteral("pay")
                 .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
                 .then(CommandManager.argument("amount", StringArgumentType.word())
                 .executes(ctx -> {
@@ -1386,7 +1386,7 @@ public final class KingModeServer implements ModInitializer {
                     to.sendMessage(Text.literal("§aBạn nhận được " + format(amount) + " VND từ " + from.getName().getString() + "."));
                     return 1;
                 }))));
-            dispatcher.register(CommandManager.literal("msg")
+            dispatcher.register(guardedLiteral("msg")
                 .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
                 .then(CommandManager.argument("message", StringArgumentType.greedyString()).executes(ctx -> {
                     ServerPlayerEntity from = ctx.getSource().getPlayerOrThrow();
@@ -1399,7 +1399,7 @@ public final class KingModeServer implements ModInitializer {
                     to.sendMessage(Text.literal("§d[" + from.getName().getString() + " → me] §f" + message));
                     return 1;
                 }))));
-            dispatcher.register(CommandManager.literal("r")
+            dispatcher.register(guardedLiteral("r")
                 .then(CommandManager.argument("message", StringArgumentType.greedyString()).executes(ctx -> {
                     ServerPlayerEntity from = ctx.getSource().getPlayerOrThrow();
                     String targetId = account(from).lastMessageFrom;
@@ -1424,12 +1424,12 @@ public final class KingModeServer implements ModInitializer {
                     to.sendMessage(Text.literal("§d[" + from.getName().getString() + " → me] §f" + message));
                     return 1;
                 })));
-            dispatcher.register(CommandManager.literal("shop")
+            dispatcher.register(guardedLiteral("shop")
                 .executes(ctx -> {
                     openShopMenu(ctx.getSource().getPlayerOrThrow());
                     return 1;
                 })
-                .then(CommandManager.literal("price")
+                .then(guardedLiteral("price")
                     .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                     .then(CommandManager.argument("item_id", StringArgumentType.word())
                         .then(CommandManager.argument("price", StringArgumentType.word())
@@ -1449,22 +1449,22 @@ public final class KingModeServer implements ModInitializer {
                                 ctx.getSource().sendFeedback(() -> Text.literal("§aĐã đặt giá shop: " + itemId + " = " + format(price) + " VND."), true);
                                 return 1;
                             }))))
-                .then(CommandManager.literal("buy")
+                .then(guardedLiteral("buy")
                     .then(CommandManager.argument("item_id", StringArgumentType.word())
                         .executes(ctx -> buyShopItem(ctx.getSource().getPlayerOrThrow(), StringArgumentType.getString(ctx, "item_id"), 1))
                         .then(CommandManager.argument("quantity", LongArgumentType.longArg(1, 2304))
                             .executes(ctx -> buyShopItem(ctx.getSource().getPlayerOrThrow(), StringArgumentType.getString(ctx, "item_id"), LongArgumentType.getLong(ctx, "quantity"))))))
-                .then(CommandManager.literal("event")
+                .then(guardedLiteral("event")
                     .executes(ctx -> {
                         openEventShopMenu(ctx.getSource().getPlayerOrThrow());
                         return 1;
                     })
-                    .then(CommandManager.literal("purchase")
+                    .then(guardedLiteral("purchase")
                         .then(CommandManager.argument("index", LongArgumentType.longArg(1))
                             .executes(ctx -> buyEventItem(ctx.getSource().getPlayerOrThrow(), LongArgumentType.getLong(ctx, "index"), 1))
                             .then(CommandManager.argument("quantity", LongArgumentType.longArg(1, 64))
                                 .executes(ctx -> buyEventItem(ctx.getSource().getPlayerOrThrow(), LongArgumentType.getLong(ctx, "index"), LongArgumentType.getLong(ctx, "quantity"))))))
-                    .then(CommandManager.literal("add")
+                    .then(guardedLiteral("add")
                         .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                         .then(CommandManager.argument("item_id", StringArgumentType.word())
                             .then(CommandManager.argument("price", StringArgumentType.word())
@@ -1487,7 +1487,7 @@ public final class KingModeServer implements ModInitializer {
                                         ctx.getSource().sendFeedback(() -> Text.literal("§aĐã thêm " + canonicalId + " vào shop event: " + format(eventPrice) + " VND, tồn kho " + stock + "."), true);
                                         return 1;
                                     }))))
-                    .then(CommandManager.literal("remove")
+                    .then(guardedLiteral("remove")
                         .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                         .then(CommandManager.argument("index", LongArgumentType.longArg(1))
                             .executes(ctx -> {
@@ -1501,32 +1501,32 @@ public final class KingModeServer implements ModInitializer {
                                 ctx.getSource().sendFeedback(() -> Text.literal("§aĐã xóa " + removed.itemId + " khỏi shop event."), true);
                                 return 1;
                             })))
-                    .then(CommandManager.literal("on")
+                    .then(guardedLiteral("on")
                         .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                         .executes(ctx -> { eventShopOpen = true; saveEventShopState(); ctx.getSource().sendFeedback(() -> Text.literal("§aĐã mở shop event."), true); return 1; }))
-                    .then(CommandManager.literal("off")
+                    .then(guardedLiteral("off")
                         .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                         .executes(ctx -> { eventShopOpen = false; saveEventShopState(); ctx.getSource().sendFeedback(() -> Text.literal("§cĐã đóng shop event."), true); return 1; })))));
-            dispatcher.register(CommandManager.literal("shop")
-                .then(CommandManager.literal("shard").executes(ctx -> openShardShop(ctx.getSource().getPlayerOrThrow()))
-                    .then(CommandManager.literal("buybed").then(CommandManager.argument("amount", LongArgumentType.longArg(1, 6))
+            dispatcher.register(guardedLiteral("shop")
+                .then(guardedLiteral("shard").executes(ctx -> openShardShop(ctx.getSource().getPlayerOrThrow()))
+                    .then(guardedLiteral("buybed").then(CommandManager.argument("amount", LongArgumentType.longArg(1, 6))
                         .executes(ctx -> buyShardBeds(ctx.getSource().getPlayerOrThrow(), (int)LongArgumentType.getLong(ctx, "amount"))))))
-                .then(CommandManager.literal("key").executes(ctx -> openKeyShop(ctx.getSource().getPlayerOrThrow()))
-                    .then(CommandManager.literal("buy").then(CommandManager.argument("type", StringArgumentType.word())
+                .then(guardedLiteral("key").executes(ctx -> openKeyShop(ctx.getSource().getPlayerOrThrow()))
+                    .then(guardedLiteral("buy").then(CommandManager.argument("type", StringArgumentType.word())
                         .executes(ctx -> buyKeyCage(ctx.getSource().getPlayerOrThrow(), StringArgumentType.getString(ctx, "type")))))));
-            dispatcher.register(CommandManager.literal("key").executes(ctx -> {
+            dispatcher.register(guardedLiteral("key").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 p.sendMessage(Text.literal("§6KingMode §8» §fKEY: §e" + account(p).keys));
                 return 1;
             }));
-            dispatcher.register(CommandManager.literal("order")
+            dispatcher.register(guardedLiteral("order")
                 .executes(ctx -> { openOrderMenu(ctx.getSource().getPlayerOrThrow()); return 1; })
-                .then(CommandManager.literal("search")
+                .then(guardedLiteral("search")
                     .then(CommandManager.argument("query", StringArgumentType.greedyString()).executes(ctx -> {
                         openOrderItemPicker(ctx.getSource().getPlayerOrThrow(), StringArgumentType.getString(ctx, "query"), 0);
                         return 1;
                     })))
-                .then(CommandManager.literal("create")
+                .then(guardedLiteral("create")
                     .then(CommandManager.argument("item_id", StringArgumentType.word())
                         .then(CommandManager.argument("quantity", LongArgumentType.longArg(1, 2304))
                             .then(CommandManager.argument("price", StringArgumentType.word()).executes(ctx -> {
@@ -1555,7 +1555,7 @@ public final class KingModeServer implements ModInitializer {
                                     + " với giá " + format(price) + "/món. Đã ký quỹ " + format(total) + " VND."));
                                 return 1;
                             })))))
-                .then(CommandManager.literal("cancel")
+                .then(guardedLiteral("cancel")
                     .then(CommandManager.argument("id", StringArgumentType.word()).executes(ctx -> {
                         ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                         String id = StringArgumentType.getString(ctx, "id");
@@ -1572,7 +1572,7 @@ public final class KingModeServer implements ModInitializer {
                         p.sendMessage(Text.literal("§aĐã hủy đơn. Hoàn " + format(refund) + " VND cho phần chưa khớp."));
                         return 1;
                     })))
-                .then(CommandManager.literal("fulfill")
+                .then(guardedLiteral("fulfill")
                     .then(CommandManager.argument("id", StringArgumentType.word()).executes(ctx -> {
                         ServerPlayerEntity seller = ctx.getSource().getPlayerOrThrow();
                         String id = StringArgumentType.getString(ctx, "id");
@@ -1600,7 +1600,7 @@ public final class KingModeServer implements ModInitializer {
                         if (buyer != null) buyer.sendMessage(Text.literal("§aĐơn mua của bạn đã được khớp " + count + "x " + order.itemId + "."));
                         return 1;
                     }))));
-            dispatcher.register(CommandManager.literal("rtp").executes(ctx -> {
+            dispatcher.register(guardedLiteral("rtp").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 net.minecraft.server.world.ServerWorld world = server.getOverworld();
                 if (p.getEntityWorld() != world) {
@@ -1628,15 +1628,15 @@ public final class KingModeServer implements ModInitializer {
                 p.sendMessage(Text.literal("§cKhông tìm được vị trí an toàn. Hãy thử lại."));
                 return 0;
             }));
-            dispatcher.register(CommandManager.literal("settings").executes(ctx -> {
+            dispatcher.register(guardedLiteral("settings").executes(ctx -> {
                 openSettingsMenu(ctx.getSource().getPlayerOrThrow());
                 return 1;
             }));
-            dispatcher.register(CommandManager.literal("huongdan").executes(ctx -> {
+            dispatcher.register(guardedLiteral("huongdan").executes(ctx -> {
                 openHelpMenu(ctx.getSource().getPlayerOrThrow());
                 return 1;
             }));
-            dispatcher.register(CommandManager.literal("tpa")
+            dispatcher.register(guardedLiteral("tpa")
                 .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
                     .executes(ctx -> {
                         ServerPlayerEntity from = ctx.getSource().getPlayerOrThrow();
@@ -1657,7 +1657,7 @@ public final class KingModeServer implements ModInitializer {
                         to.sendMessage(Text.literal("§e" + from.getName().getString() + " muốn dịch chuyển đến bạn. Dùng §a/tpaccept §ehoặc §c/tpdeny§e. Yêu cầu hết hạn sau 60 giây."));
                         return 1;
                     })));
-            dispatcher.register(CommandManager.literal("tpaccept").executes(ctx -> {
+            dispatcher.register(guardedLiteral("tpaccept").executes(ctx -> {
                 ServerPlayerEntity target = ctx.getSource().getPlayerOrThrow();
                 TeleportRequest request = TPA_REQUESTS.remove(target.getUuid());
                 if (request == null || request.expiresAt < System.currentTimeMillis()) {
@@ -1674,7 +1674,7 @@ public final class KingModeServer implements ModInitializer {
                 target.sendMessage(Text.literal("§aĐã chấp nhận yêu cầu TPA của " + requester.getName().getString() + "."));
                 return 1;
             }));
-            dispatcher.register(CommandManager.literal("tpdeny").executes(ctx -> {
+            dispatcher.register(guardedLiteral("tpdeny").executes(ctx -> {
                 ServerPlayerEntity target = ctx.getSource().getPlayerOrThrow();
                 TeleportRequest request = TPA_REQUESTS.remove(target.getUuid());
                 if (request == null) {
@@ -1686,15 +1686,15 @@ public final class KingModeServer implements ModInitializer {
                 target.sendMessage(Text.literal("§7Đã từ chối yêu cầu TPA."));
                 return 1;
             }));
-            dispatcher.register(CommandManager.literal("tpcancel").executes(ctx -> {
+            dispatcher.register(guardedLiteral("tpcancel").executes(ctx -> {
                 ServerPlayerEntity requester = ctx.getSource().getPlayerOrThrow();
                 boolean removed = TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().requester.equals(requester.getUuid()));
                 requester.sendMessage(Text.literal(removed ? "§aĐã hủy yêu cầu TPA." : "§cBạn không có yêu cầu TPA đang chờ."));
                 return removed ? 1 : 0;
             }));
-            dispatcher.register(CommandManager.literal("team")
+            dispatcher.register(guardedLiteral("team")
                 .executes(ctx -> { openTeamMenu(ctx.getSource().getPlayerOrThrow()); return 1; })
-                .then(CommandManager.literal("create")
+                .then(guardedLiteral("create")
                     .then(CommandManager.argument("name", StringArgumentType.word()).executes(ctx -> {
                         ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                         String name = StringArgumentType.getString(ctx, "name");
@@ -1712,7 +1712,7 @@ public final class KingModeServer implements ModInitializer {
                         p.sendMessage(Text.literal("§aĐã tạo team " + name + "."));
                         return 1;
                     })))
-                .then(CommandManager.literal("addplayer")
+                .then(guardedLiteral("addplayer")
                     .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player()).executes(ctx -> {
                         ServerPlayerEntity inviter = ctx.getSource().getPlayerOrThrow();
                         ServerPlayerEntity invited = net.minecraft.command.argument.EntityArgumentType.getPlayer(ctx, "player");
@@ -1725,7 +1725,7 @@ public final class KingModeServer implements ModInitializer {
                         invited.sendMessage(Text.literal("§eBạn được mời vào team " + teamName + ". Dùng §a/team join §eđể chấp nhận hoặc §c/team no §eđể từ chối."));
                         return 1;
                     })))
-                .then(CommandManager.literal("join").executes(ctx -> {
+                .then(guardedLiteral("join").executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     Account joining = account(p);
                     String invitedTeam = joining.invitedTeam;
@@ -1737,7 +1737,7 @@ public final class KingModeServer implements ModInitializer {
                     p.sendMessage(Text.literal("§aBạn đã tham gia team " + invitedTeam + "."));
                     return 1;
                 }))
-                .then(CommandManager.literal("no").executes(ctx -> {
+                .then(guardedLiteral("no").executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     Account a = account(p);
                     if (a.invitedTeam == null || a.invitedTeam.isBlank()) {
@@ -1750,7 +1750,7 @@ public final class KingModeServer implements ModInitializer {
                     p.sendMessage(Text.literal("§eBạn đã từ chối lời mời vào team " + declined + "."));
                     return 1;
                 }))
-                .then(CommandManager.literal("leave").executes(ctx -> {
+                .then(guardedLiteral("leave").executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     if (account(p).team.equals("None")) {
                         p.sendMessage(Text.literal("§cBạn chưa tham gia team nào."));
@@ -1762,14 +1762,14 @@ public final class KingModeServer implements ModInitializer {
                     p.sendMessage(Text.literal("§aĐã rời team " + previous + "."));
                     return 1;
                 }))
-                .then(CommandManager.literal("info").executes(ctx -> {
+                .then(guardedLiteral("info").executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     String team = account(p).team;
                     long members = team.equals("None") ? 0 : ACCOUNTS.values().stream().filter(a -> a.team.equalsIgnoreCase(team)).count();
                     p.sendMessage(Text.literal("§6KingMode §8» §fTeam: §e" + team + (team.equals("None") ? "" : " §7(" + members + " thành viên)")));
                     return 1;
                 })));
-            dispatcher.register(CommandManager.literal("sellmulti")
+            dispatcher.register(guardedLiteral("sellmulti")
                 .then(CommandManager.argument("price", StringArgumentType.word()).executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     ItemStack held = p.getMainHandStack();
@@ -1799,12 +1799,12 @@ public final class KingModeServer implements ModInitializer {
                     p.sendMessage(Text.literal("§aĐã đăng " + listing.count + "x " + listing.itemId + " lên /ah với giá tổng " + format(listing.price) + " VND."));
                     return 1;
                 })));
-            dispatcher.register(CommandManager.literal("ah")
+            dispatcher.register(guardedLiteral("ah")
                 .executes(ctx -> {
                     openAuctionMenu(ctx.getSource().getPlayerOrThrow());
                     return 1;
                 })
-                .then(CommandManager.literal("cancel")
+                .then(guardedLiteral("cancel")
                     .then(CommandManager.argument("id", StringArgumentType.word()).executes(ctx -> {
                         ServerPlayerEntity owner = ctx.getSource().getPlayerOrThrow();
                         String id = StringArgumentType.getString(ctx, "id");
@@ -1841,7 +1841,7 @@ public final class KingModeServer implements ModInitializer {
                         owner.sendMessage(Text.literal("§aĐã hủy đơn AH và trả lại " + listing.count + "x " + listing.itemId + "."));
                         return 1;
                     })))
-                .then(CommandManager.literal("buy")
+                .then(guardedLiteral("buy")
                     .then(CommandManager.argument("id", StringArgumentType.word()).executes(ctx -> {
                         ServerPlayerEntity buyer = ctx.getSource().getPlayerOrThrow();
                         String id = StringArgumentType.getString(ctx, "id");
@@ -1906,12 +1906,12 @@ public final class KingModeServer implements ModInitializer {
                         if (seller != null) seller.sendMessage(Text.literal("§aMón đồ của bạn đã được bán. Bạn nhận " + format(listing.price) + " VND."));
                         return 1;
                     }))));
-            dispatcher.register(CommandManager.literal("sell")
+            dispatcher.register(guardedLiteral("sell")
                 .executes(ctx -> {
                     openSellMenu(ctx.getSource().getPlayerOrThrow());
                     return 1;
                 })
-                .then(CommandManager.literal("hand").executes(ctx -> {
+                .then(guardedLiteral("hand").executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     ItemStack held = p.getMainHandStack();
                     if (held.isEmpty()) { p.sendMessage(Text.literal("§cBạn cần cầm vật phẩm muốn bán.")); return 0; }
@@ -1928,7 +1928,7 @@ public final class KingModeServer implements ModInitializer {
                     p.sendMessage(Text.literal("§aĐã bán " + count + "x " + itemId + " cho hệ thống, nhận " + format(total) + " VND."));
                     return 1;
                 }))
-                .then(CommandManager.literal("price")
+                .then(guardedLiteral("price")
                     .requires(src -> src.getName().equalsIgnoreCase(EVENT_SHOP_OWNER))
                     .then(CommandManager.argument("item_id", StringArgumentType.word())
                         .then(CommandManager.argument("price", StringArgumentType.word()).executes(ctx -> {
@@ -1943,7 +1943,7 @@ public final class KingModeServer implements ModInitializer {
                             ctx.getSource().sendFeedback(() -> Text.literal("§aĐã đặt giá thu mua " + rawId + ": " + format(SELL_PRICES.get(Registries.ITEM.getId(item).toString())) + " VND mỗi món."), true);
                             return 1;
                         })))));
-            dispatcher.register(CommandManager.literal("stats").executes(ctx -> {
+            dispatcher.register(guardedLiteral("stats").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 Account a = account(p);
                 p.sendMessage(Text.literal("§6§lKINGMODE STATS"));
@@ -1953,7 +1953,7 @@ public final class KingModeServer implements ModInitializer {
                 p.sendMessage(Text.literal("§eTEAM: §b" + a.team));
                 return 1;
             }));
-            dispatcher.register(CommandManager.literal("sethome")
+            dispatcher.register(guardedLiteral("sethome")
                 .then(CommandManager.argument("slot", LongArgumentType.longArg(1, 6)).executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     long slot = LongArgumentType.getLong(ctx, "slot");
@@ -1963,7 +1963,7 @@ public final class KingModeServer implements ModInitializer {
                     p.sendMessage(Text.literal("§aĐã lưu nhà số " + slot + "."));
                     return 1;
                 })));
-            dispatcher.register(CommandManager.literal("home")
+            dispatcher.register(guardedLiteral("home")
                 .executes(ctx -> {
                     openHomeMenu(ctx.getSource().getPlayerOrThrow());
                     return 1;
@@ -1976,7 +1976,7 @@ public final class KingModeServer implements ModInitializer {
                     beginHomeTeleport(p, pos, (int) slot);
                     return 1;
                 })));
-            dispatcher.register(CommandManager.literal("delhome")
+            dispatcher.register(guardedLiteral("delhome")
                 .then(CommandManager.argument("slot", LongArgumentType.longArg(1, 3)).executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     long slot = LongArgumentType.getLong(ctx, "slot");
