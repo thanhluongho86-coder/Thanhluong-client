@@ -846,8 +846,7 @@ public final class KingModeServer implements ModInitializer {
 
 
     private static double[] loginAreaPosition(ServerWorld world) {
-        BlockPos spawn = world.getLevelProperties().getSpawnPos();
-        int x = spawn.getX() + 256, y = 200, z = spawn.getZ() + 256;
+        int x = 256, y = 200, z = 256;
         for (int dx = 0; dx < 9; dx++) for (int dz = 0; dz < 9; dz++) {
             world.setBlockState(new BlockPos(x + dx, y - 1, z + dz), Blocks.POLISHED_ANDESITE.getDefaultState());
             world.setBlockState(new BlockPos(x + dx, y + 5, z + dz), Blocks.GLASS.getDefaultState());
@@ -881,8 +880,7 @@ public final class KingModeServer implements ModInitializer {
         if (pos != null && pos.length >= 5) {
             player.teleport(destination, pos[0], pos[1], pos[2], java.util.Set.of(), (float) pos[3], (float) pos[4], false);
         } else {
-            BlockPos spawn = destination.getLevelProperties().getSpawnPos();
-            player.teleport(destination, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
+            player.teleport(destination, 0.5, 100.0, 0.5,
                 java.util.Set.of(), player.getYaw(), player.getPitch(), false);
         }
         applyNightVision(player);
