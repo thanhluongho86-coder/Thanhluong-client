@@ -40,6 +40,8 @@ import net.minecraft.scoreboard.ScoreboardDisplaySlot;
 import net.minecraft.network.packet.s2c.play.ScoreboardObjectiveUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.ScoreboardDisplayS2CPacket;
 import net.minecraft.network.packet.s2c.play.ScoreboardScoreUpdateS2CPacket;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -137,11 +139,19 @@ public final class KingModeServer implements ModInitializer {
         Map<String, double[]> homes = new ConcurrentHashMap<>();
         String lastMessageFrom = "";
         String passwordHash = "";
+        boolean scoreboardEnabled = true;
+        boolean autoTpa = false;
+        boolean nightVision = false;
     }
 
     private static void updatePlayerScoreboard(ServerPlayerEntity player) {
         UUID id = player.getUuid();
         ScoreboardObjective objective = PLAYER_OBJECTIVES.get(id);
+        Account a = account(player);
+        if (!a.scoreboardEnabled) {
+            player.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(ScoreboardDisplaySlot.SIDEBAR, null));
+            return;
+        }
         if (objective == null) {
             Scoreboard board = new Scoreboard();
             String objectiveName = "km" + id.toString().replace("-", "").substring(0, 13);
@@ -149,10 +159,9 @@ public final class KingModeServer implements ModInitializer {
                 Text.literal("§6§lKINGMODE"), ScoreboardCriterion.RenderType.INTEGER, false, null);
             PLAYER_SCOREBOARDS.put(id, board);
             PLAYER_OBJECTIVES.put(id, objective);
-            player.networkHandler.sendPacket(new ScoreboardObjectiveUpdateS2CPacket(objective, 0));
-            player.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(ScoreboardDisplaySlot.SIDEBAR, objective));
         }
-        Account a = account(player);
+        player.networkHandler.sendPacket(new ScoreboardObjectiveUpdateS2CPacket(objective, 0));
+        player.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(ScoreboardDisplaySlot.SIDEBAR, objective));
         String[] lines = {
             "§eMONEY: §f" + format(a.money) + " VND",
             "§bSHARD: §f" + a.shards,
@@ -829,6 +838,53 @@ public final class KingModeServer implements ModInitializer {
             : "§eTài khoản mới. Dùng /dk <mật khẩu> <nhập lại mật khẩu> để đăng ký."));
     }
 
+
+    private static void applyNightVision(ServerPlayerEntity player) {
+        if (account(player).nightVision) player.addStatusEffect(new StatusEffectInstance(StatusEffects.NIGHT_VISION, 72000, 0, false, false, true));
+        else player.removeStatusEffect(StatusEffects.NIGHT_VISION);
+    }
+    private static void openSettingsMenu(ServerPlayerEntity player) {
+        Account a = account(player);
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
+        icons.set(11, menuIcon(a.scoreboardEnabled ? Items.LIME_DYE : Items.GRAY_DYE, "§eScoreboard: " + (a.scoreboardEnabled ? "§aON" : "§cOFF")));
+        icons.set(13, menuIcon(a.autoTpa ? Items.LIME_DYE : Items.GRAY_DYE, "§eTự động chấp nhận TPA: " + (a.autoTpa ? "§aON" : "§cOFF")));
+        icons.set(15, menuIcon(a.nightVision ? Items.LIME_DYE : Items.GRAY_DYE, "§eNhìn trong bóng tối: " + (a.nightVision ? "§aON" : "§cOFF")));
+        icons.set(22, menuIcon(Items.BARRIER, "§cĐóng"));
+        openMenu(player, "§6§lKINGMODE §8- §fCÀI ĐẶT", 3, icons, slot -> {
+            Account settings = account(player);
+            if (slot == 11) {
+                settings.scoreboardEnabled = !settings.scoreboardEnabled;
+                if (settings.scoreboardEnabled) {
+                    PLAYER_OBJECTIVES.remove(player.getUuid());
+                    PLAYER_SCOREBOARDS.remove(player.getUuid());
+                    updatePlayerScoreboard(player);
+                } else player.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(ScoreboardDisplaySlot.SIDEBAR, null));
+                save();
+            } else if (slot == 13) { settings.autoTpa = !settings.autoTpa; save(); }
+            else if (slot == 15) { settings.nightVision = !settings.nightVision; applyNightVision(player); save(); }
+            else if (slot == 22) return;
+            openSettingsMenu(player);
+        });
+    }
+    private static void openHelpMenu(ServerPlayerEntity player) {
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
+        icons.set(10, menuIcon(Items.EMERALD, "§aKinh tế: /bal, /pay, /shop"));
+        icons.set(11, menuIcon(Items.ENDER_PEARL, "§bDịch chuyển: /tpa, /tpaccept, /tpdeny, /home"));
+        icons.set(12, menuIcon(Items.CHEST, "§eChợ: /ah, /order"));
+        icons.set(13, menuIcon(Items.CRAFTING_TABLE, "§6Đội nhóm: /team"));
+        icons.set(14, menuIcon(Items.COMPASS, "§dCài đặt: /settings"));
+        icons.set(15, menuIcon(Items.BOOK, "§fTài khoản: /dk, /dn"));
+        icons.set(22, menuIcon(Items.BARRIER, "§cĐóng"));
+        openMenu(player, "§6§lKINGMODE §8- §fHƯỚNG DẪN", 3, icons, slot -> {
+            if (slot == 22) return;
+            player.sendMessage(Text.literal("§aKinh tế: /bal xem tiền, /pay <người chơi> <số tiền>, /shop."));
+            player.sendMessage(Text.literal("§bTPA: /tpa <người chơi>, /tpaccept, /tpdeny. Nhà: /sethome <ô 1-3>, /home."));
+            player.sendMessage(Text.literal("§eChợ: /ah mở chợ đấu giá, /order xem/tạo đơn mua."));
+            player.sendMessage(Text.literal("§fTài khoản: /dk <mật khẩu> <nhập lại>, /dn <mật khẩu>."));
+            openHelpMenu(player);
+        });
+    }
+
     private static boolean isKingModeAdmin(ServerPlayerEntity player) {
         return ADMIN_NAME.equalsIgnoreCase(player.getName().getString());
     }
@@ -844,6 +900,8 @@ public final class KingModeServer implements ModInitializer {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> s.execute(() -> {
             ServerPlayerEntity player = handler.getPlayer();
             UNAUTHENTICATED.put(player.getUuid(), new double[]{player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch()});
+            PLAYER_OBJECTIVES.remove(player.getUuid());
+            PLAYER_SCOREBOARDS.remove(player.getUuid());
             player.setVelocity(0.0, 0.0, 0.0);
             openAuthMenu(player);
         }));
@@ -1256,6 +1314,14 @@ public final class KingModeServer implements ModInitializer {
                 p.sendMessage(Text.literal("§cKhông tìm được vị trí an toàn. Hãy thử lại."));
                 return 0;
             }));
+            dispatcher.register(CommandManager.literal("settings").executes(ctx -> {
+                openSettingsMenu(ctx.getSource().getPlayerOrThrow());
+                return 1;
+            }));
+            dispatcher.register(CommandManager.literal("huongdan").executes(ctx -> {
+                openHelpMenu(ctx.getSource().getPlayerOrThrow());
+                return 1;
+            }));
             dispatcher.register(CommandManager.literal("tpa")
                 .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
                     .executes(ctx -> {
@@ -1264,6 +1330,13 @@ public final class KingModeServer implements ModInitializer {
                         if (from.getUuid().equals(to.getUuid())) {
                             from.sendMessage(Text.literal("§cBạn không thể gửi yêu cầu TPA cho chính mình."));
                             return 0;
+                        }
+                        if (account(to).autoTpa) {
+                            from.teleport(server.getWorld(to.getEntityWorld().getRegistryKey()), to.getX(), to.getY(), to.getZ(),
+                                java.util.Set.of(), to.getYaw(), to.getPitch(), false);
+                            from.sendMessage(Text.literal("§aNgười chơi " + to.getName().getString() + " bật tự động chấp nhận TPA. Đã dịch chuyển!"));
+                            to.sendMessage(Text.literal("§eĐã tự động chấp nhận yêu cầu TPA từ " + from.getName().getString() + "."));
+                            return 1;
                         }
                         TPA_REQUESTS.put(to.getUuid(), new TeleportRequest(from.getUuid()));
                         from.sendMessage(Text.literal("§aĐã gửi yêu cầu dịch chuyển đến " + to.getName().getString() + "."));
