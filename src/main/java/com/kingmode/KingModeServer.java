@@ -366,7 +366,7 @@ public final class KingModeServer implements ModInitializer {
         while (icons.size() < 45) icons.add(ItemStack.EMPTY);
         icons.add(menuIcon(Items.BOOK, "§e[Đơn hàng của tôi]"));
         while (icons.size() < 53) icons.add(ItemStack.EMPTY);
-        icons.add(menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a[Tạo đơn mua]"));
+        icons.add(menuIcon(Items.DIRT, "§a[Tạo đơn mua] §8- §fMở danh mục & tìm vật phẩm"));
         openMenu(player, "§6§lKINGMODE §8- §fORDER", 6, icons, slot -> {
             if (slot == 53) openOrderItemPicker(player, "", 0);
             else if (slot == 45) openMyOrdersMenu(player);
