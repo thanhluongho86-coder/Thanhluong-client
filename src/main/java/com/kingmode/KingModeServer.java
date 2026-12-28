@@ -54,6 +54,9 @@ import net.minecraft.world.World;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.entity.ItemEntity;
+import net.minecraft.world.Heightmap;
 import net.minecraft.block.Blocks;
 
 import java.util.ArrayList;
@@ -95,6 +98,8 @@ public final class KingModeServer implements ModInitializer {
     private static final Map<String, CageRecord> CAGES = new ConcurrentHashMap<>();
     private static long cageTickCounter = 0L;
     private static final SecureRandom CAGE_RANDOM = new SecureRandom();
+    private static final int LOGIN_CENTER_X = 260, LOGIN_CENTER_Y = 200, LOGIN_CENTER_Z = 260;
+    private static final double LOGIN_PROTECTION_RADIUS = 50.0;
 
     private static final class TeleportRequest {
         final UUID requester;
@@ -263,6 +268,14 @@ public final class KingModeServer implements ModInitializer {
     }
 
     private static String cageKey(String dimension, BlockPos pos) { return dimension + ":" + pos.asLong(); }
+    private static boolean isInsideLoginProtection(World world, BlockPos pos) {
+        if (world.getRegistryKey() != World.OVERWORLD) return false;
+        double dx = pos.getX() + 0.5 - (LOGIN_CENTER_X + 0.5);
+        double dy = pos.getY() - LOGIN_CENTER_Y;
+        double dz = pos.getZ() + 0.5 - (LOGIN_CENTER_Z + 0.5);
+        return dx * dx + dy * dy + dz * dz <= LOGIN_PROTECTION_RADIUS * LOGIN_PROTECTION_RADIUS;
+    }
+
 
     private static void openCageContents(ServerPlayerEntity player, World world, BlockPos pos, CageRecord record) {
         net.minecraft.block.entity.BlockEntity blockEntity = world.getBlockEntity(pos);
@@ -1029,12 +1042,15 @@ public final class KingModeServer implements ModInitializer {
         }
         if (destination == null) destination = server.getOverworld();
         double[] pos = data.lastSmpPosition;
-        if (pos != null && pos.length >= 5) {
-            player.teleport(destination, pos[0], pos[1], pos[2], java.util.Set.of(), (float) pos[3], (float) pos[4], false);
-        } else {
-            player.teleport(destination, 0.5, 100.0, 0.5,
-                java.util.Set.of(), player.getYaw(), player.getPitch(), false);
+        if (pos == null || pos.length < 5) {
+            int x = CAGE_RANDOM.nextInt(20_001) - 10_000;
+            int z = CAGE_RANDOM.nextInt(20_001) - 10_000;
+            int y = destination.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z) + 1;
+            pos = new double[]{x + 0.5, y, z + 0.5, player.getYaw(), player.getPitch()};
+            data.lastSmpPosition = pos;
+            data.lastSmpDimension = destination.getRegistryKey().getValue().toString();
         }
+        player.teleport(destination, pos[0], pos[1], pos[2], java.util.Set.of(), (float) pos[3], (float) pos[4], false);
         player.changeGameMode(GameMode.SURVIVAL);
         applyNightVision(player);
         updatePlayerScoreboard(player);
@@ -1123,6 +1139,7 @@ public final class KingModeServer implements ModInitializer {
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
             if (world.isClient() || hand != Hand.MAIN_HAND || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
             BlockPos clickedPos = hit.getBlockPos();
+            if (isInsideLoginProtection(world, clickedPos)) return ActionResult.FAIL;
             CageRecord existingCage = CAGES.get(cageKey(world.getRegistryKey().getValue().toString(), clickedPos));
             if (existingCage != null) {
                 openCageContents(serverPlayer, world, clickedPos, existingCage);
@@ -1148,6 +1165,7 @@ public final class KingModeServer implements ModInitializer {
         });
         AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
             if (world.isClient() || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
+            if (isInsideLoginProtection(world, pos)) return ActionResult.FAIL;
             CageRecord record = CAGES.remove(cageKey(world.getRegistryKey().getValue().toString(), pos));
             if (record == null) return ActionResult.PASS;
             world.breakBlock(pos, false);
@@ -1163,7 +1181,8 @@ public final class KingModeServer implements ModInitializer {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> s.execute(() -> {
             ServerPlayerEntity player = handler.getPlayer();
             Account data = account(player);
-            if (data.lastSmpPosition == null || data.lastSmpPosition.length < 5) {
+            if (data.passwordHash != null && !data.passwordHash.isBlank()
+                    && (data.lastSmpPosition == null || data.lastSmpPosition.length < 5)) {
                 data.lastSmpPosition = new double[]{player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch()};
                 data.lastSmpDimension = player.getEntityWorld().getRegistryKey().getValue().toString();
             }
@@ -1192,6 +1211,11 @@ public final class KingModeServer implements ModInitializer {
             PLAYER_SCOREBOARDS.remove(playerId);
         });
         ServerTickEvents.END_SERVER_TICK.register(s -> {
+            ServerWorld overworld = s.getOverworld();
+            Box loginProtectionBox = new Box(LOGIN_CENTER_X - 50, LOGIN_CENTER_Y - 50, LOGIN_CENTER_Z - 50,
+                LOGIN_CENTER_X + 51, LOGIN_CENTER_Y + 51, LOGIN_CENTER_Z + 51);
+            for (ItemEntity dropped : overworld.getEntitiesByClass(ItemEntity.class, loginProtectionBox,
+                    item -> isInsideLoginProtection(overworld, item.getBlockPos()))) dropped.discard();
             for (Map.Entry<UUID, double[]> entry : UNAUTHENTICATED.entrySet()) {
                 ServerPlayerEntity lockedPlayer = s.getPlayerManager().getPlayer(entry.getKey());
                 if (lockedPlayer == null) { UNAUTHENTICATED.remove(entry.getKey()); continue; }
