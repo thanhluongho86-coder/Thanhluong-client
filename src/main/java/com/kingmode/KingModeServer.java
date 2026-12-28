@@ -488,7 +488,8 @@ public final class KingModeServer implements ModInitializer {
                 if (slot == slots[i]) {
                     int categoryIndex = 0;
                     for (int j = 0; j < i; j++) {
-                        if (SHOP_PRICES.keySet().stream().anyMatch(id -> shopCategory(id).equals(names[j]))) categoryIndex++;
+                        final String previousCategory = names[j];
+                        if (SHOP_PRICES.keySet().stream().anyMatch(id -> shopCategory(id).equals(previousCategory))) categoryIndex++;
                     }
                     if (categoryIndex < categories.size()) openShopCategory(player, categories.get(categoryIndex));
                     return;
