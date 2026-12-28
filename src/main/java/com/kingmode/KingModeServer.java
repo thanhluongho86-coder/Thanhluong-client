@@ -395,6 +395,58 @@ public final class KingModeServer implements ModInitializer {
         });
     }
 
+    // Vanilla Anvil rename field provides server-side text input for unmodded clients.
+    private static void openOrderTextInput(ServerPlayerEntity player, String title, String hint,
+            java.util.function.Consumer<String> onSubmit) {
+        player.openHandledScreen(new SimpleNamedScreenHandlerFactory((syncId, inventory, p) ->
+            new net.minecraft.screen.AnvilScreenHandler(syncId, inventory) {
+                {
+                    getSlot(0).setStack(new ItemStack(Items.PAPER));
+                    setNewItemName(hint);
+                }
+                @Override protected boolean canTakeOutput(PlayerEntity clicker, boolean present) {
+                    return present;
+                }
+                @Override protected void onTakeOutput(PlayerEntity clicker, ItemStack stack) {}
+                @Override public void onSlotClick(int slotIndex, int button,
+                        SlotActionType actionType, PlayerEntity clicker) {
+                    if (slotIndex == 2 && button == 0 && actionType == SlotActionType.PICKUP
+                            && clicker instanceof ServerPlayerEntity serverPlayer) {
+                        ItemStack result = getSlot(2).getStack();
+                        if (result.isEmpty()) {
+                            serverPlayer.sendMessage(Text.literal("§cHãy nhập nội dung trước khi xác nhận."));
+                            return;
+                        }
+                        String value = result.getName().getString();
+                        if (value.equals(hint)) {
+                            serverPlayer.sendMessage(Text.literal("§cHãy thay dòng gợi ý bằng nội dung cần nhập."));
+                            return;
+                        }
+                        serverPlayer.closeHandledScreen();
+                        onSubmit.accept(value);
+                        return;
+                    }
+                    if (slotIndex == 0 || slotIndex == 1 || slotIndex == 2) return;
+                    super.onSlotClick(slotIndex, button, actionType, clicker);
+                }
+            }, Text.literal(title)));
+        player.sendMessage(Text.literal("§eNhập nội dung vào ô trên cùng, sau đó bấm vào vật phẩm kết quả để xác nhận."));
+    }
+
+    private static java.math.BigInteger parseOrderMoney(String raw) {
+        if (raw == null) return null;
+        String value = raw.trim().toUpperCase(java.util.Locale.ROOT).replace(",", "").replace(" ", "");
+        java.math.BigDecimal multiplier = java.math.BigDecimal.ONE;
+        if (value.endsWith("K")) { multiplier = java.math.BigDecimal.valueOf(1_000); value = value.substring(0, value.length() - 1); }
+        else if (value.endsWith("M")) { multiplier = java.math.BigDecimal.valueOf(1_000_000); value = value.substring(0, value.length() - 1); }
+        else if (value.endsWith("B")) { multiplier = java.math.BigDecimal.valueOf(1_000_000_000); value = value.substring(0, value.length() - 1); }
+        try {
+            java.math.BigInteger amount = new java.math.BigDecimal(value).multiply(multiplier)
+                .setScale(0, java.math.RoundingMode.DOWN).toBigIntegerExact();
+            return amount.signum() > 0 ? amount : null;
+        } catch (NumberFormatException | ArithmeticException ex) { return null; }
+    }
+
     private static void openOrderItemPicker(ServerPlayerEntity player, String query, int page) {
         String search = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
         List<Identifier> matches = Registries.ITEM.getIds().stream()
@@ -429,7 +481,8 @@ public final class KingModeServer implements ModInitializer {
                 Identifier selectedId = matches.get(from + slot);
                 openOrderDraftMenu(player, selectedId.toString(), 1, java.math.BigInteger.valueOf(1_000));
             } else if (slot == 45) {
-                player.sendMessage(Text.literal("§eNhập §f/order search <tên hoặc ID> §eđể tìm vật phẩm. Ví dụ: §f/order search golden_apple"));
+                openOrderTextInput(player, "ORDER - TÌM VẬT PHẨM", "Nhập tên hoặc ID", value ->
+                    openOrderItemPicker(player, value, 0));
             } else if (slot == 47 && currentPage > 0) {
                 openOrderItemPicker(player, search, currentPage - 1);
             } else if (slot == 51 && currentPage < maxPage) {
@@ -449,7 +502,9 @@ public final class KingModeServer implements ModInitializer {
         icons.set(4, menuIcon(item, "§e" + itemId + " §8| §fSố lượng: " + amount));
         icons.set(10, menuIcon(Items.RED_STAINED_GLASS_PANE, "§c-1 món"));
         icons.set(11, menuIcon(Items.REDSTONE, "§c-16 món"));
+        icons.set(12, menuIcon(Items.WRITABLE_BOOK, "§b[Nhập số lượng] §fHiện tại: " + amount));
         icons.set(13, menuIcon(Items.PAPER, "§eGiá/món: §a" + format(price) + " VND"));
+        icons.set(14, menuIcon(Items.GOLD_INGOT, "§b[Nhập giá] §fVí dụ: 3K / 1500"));
         icons.set(15, menuIcon(Items.EMERALD, "§a+16 món"));
         icons.set(16, menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a+1 món"));
         icons.set(19, menuIcon(Items.RED_DYE, "§cGiảm 1K"));
@@ -474,6 +529,23 @@ public final class KingModeServer implements ModInitializer {
                 default -> price;
             };
             if (slot == 18) openOrderMenu(player);
+            else if (slot == 12) openOrderTextInput(player, "ORDER - SỐ LƯỢNG", "Nhập số lượng", value -> {
+                try {
+                    int entered = Integer.parseInt(value.trim());
+                    if (entered < 1 || entered > 2304) throw new NumberFormatException();
+                    openOrderDraftMenu(player, itemId, entered, price);
+                } catch (NumberFormatException ex) {
+                    player.sendMessage(Text.literal("§cSố lượng phải từ 1 đến 2304."));
+                    openOrderDraftMenu(player, itemId, amount, price);
+                }
+            });
+            else if (slot == 14) openOrderTextInput(player, "ORDER - GIÁ MỖI MÓN", "Nhập giá, ví dụ 3K", value -> {
+                java.math.BigInteger entered = parseOrderMoney(value);
+                if (entered == null) {
+                    player.sendMessage(Text.literal("§cGiá không hợp lệ. Ví dụ: 3000, 3K, 1.5M."));
+                    openOrderDraftMenu(player, itemId, amount, price);
+                } else openOrderDraftMenu(player, itemId, amount, entered);
+            });
             else if (slot == 22) runPlayerCommand(player, "order create " + itemId + " " + amount + " " + price);
             else if (slot == 10 || slot == 11 || slot == 15 || slot == 16 || slot == 19 || slot == 20 || slot == 24 || slot == 25)
                 openOrderDraftMenu(player, itemId, nextAmount, nextPrice);
