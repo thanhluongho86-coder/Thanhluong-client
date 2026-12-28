@@ -541,24 +541,39 @@ public final class KingModeServer implements ModInitializer {
     }
 
     private static void openShopCategory(ServerPlayerEntity player, String category) {
+        openShopCategory(player, category, 0);
+    }
+
+    private static void openShopCategory(ServerPlayerEntity player, String category, int requestedPage) {
         List<Map.Entry<String, java.math.BigInteger>> entries = SHOP_PRICES.entrySet().stream()
             .filter(entry -> shopCategory(entry.getKey()).equals(category))
-            .sorted(Map.Entry.comparingByKey()).limit(45).toList();
-        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(54, ItemStack.EMPTY));
-        for (int i = 0; i < entries.size(); i++) {
+            .sorted(Map.Entry.comparingByKey()).toList();
+        int pageCount = Math.max(1, (entries.size() + 8) / 9);
+        int page = Math.max(0, Math.min(requestedPage, pageCount - 1));
+        int startIndex = page * 9;
+        int endIndex = Math.min(startIndex + 9, entries.size());
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
+        for (int i = startIndex; i < endIndex; i++) {
             Map.Entry<String, java.math.BigInteger> entry = entries.get(i);
             Identifier id = Identifier.tryParse(entry.getKey());
             Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
-            icons.set(i + 9, menuIcon(item, "§e" + entry.getKey() + " §8- §a" + format(entry.getValue())));
+            icons.set(9 + i - startIndex, menuIcon(item, "§e" + entry.getKey() + " §8- §a" + format(entry.getValue())));
         }
-        openMenu(player, "§6SHOP -> " + category, 6, icons, slot -> {
-            int index = slot - 9;
-            if (index >= 0 && index < entries.size()) {
-                Map.Entry<String, java.math.BigInteger> entry = entries.get(index);
-                Identifier id = Identifier.tryParse(entry.getKey());
-                Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
-                openPurchaseConfirm(player, "§6SHOP", item, "shop buy " + entry.getKey(),
-                    2304, entry.getValue());
+        if (page > 0) icons.set(18, menuIcon(Items.ARROW, "§e← Trang trước"));
+        icons.set(22, menuIcon(Items.PAPER, "§fTrang §e" + (page + 1) + "§f/§e" + pageCount));
+        if (page + 1 < pageCount) icons.set(26, menuIcon(Items.ARROW, "§aTrang sau →"));
+        openMenu(player, "§6SHOP -> " + category, 3, icons, slot -> {
+            if (slot == 18 && page > 0) openShopCategory(player, category, page - 1);
+            else if (slot == 26 && page + 1 < pageCount) openShopCategory(player, category, page + 1);
+            else if (slot >= 9 && slot <= 17) {
+                int index = startIndex + slot - 9;
+                if (index < entries.size()) {
+                    Map.Entry<String, java.math.BigInteger> entry = entries.get(index);
+                    Identifier id = Identifier.tryParse(entry.getKey());
+                    Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
+                    openPurchaseConfirm(player, "§6SHOP", item, "shop buy " + entry.getKey(),
+                        2304, entry.getValue());
+                }
             }
         });
     }
@@ -758,6 +773,7 @@ public final class KingModeServer implements ModInitializer {
         if (value.endsWith("K")) { multiplier = java.math.BigDecimal.valueOf(1_000); value = value.substring(0, value.length() - 1); }
         else if (value.endsWith("M")) { multiplier = java.math.BigDecimal.valueOf(1_000_000); value = value.substring(0, value.length() - 1); }
         else if (value.endsWith("B")) { multiplier = java.math.BigDecimal.valueOf(1_000_000_000); value = value.substring(0, value.length() - 1); }
+        else if (value.endsWith("T")) { multiplier = java.math.BigDecimal.valueOf(1_000_000_000_000L); value = value.substring(0, value.length() - 1); }
         try {
             java.math.BigInteger amount = new java.math.BigDecimal(value).multiply(multiplier)
                 .setScale(0, java.math.RoundingMode.DOWN).toBigIntegerExact();
