@@ -1122,6 +1122,12 @@ public final class KingModeServer implements ModInitializer {
     public void onInitialize() {
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
             if (world.isClient() || hand != Hand.MAIN_HAND || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
+            BlockPos clickedPos = hit.getBlockPos();
+            CageRecord existingCage = CAGES.get(cageKey(world.getRegistryKey().getValue().toString(), clickedPos));
+            if (existingCage != null) {
+                openCageContents(serverPlayer, world, clickedPos, existingCage);
+                return ActionResult.SUCCESS;
+            }
             ItemStack held = serverPlayer.getMainHandStack();
             String name = held.getName().getString();
             String type = name.contains("Lồng Skeleton KingMode") ? "skeleton" : name.contains("Lồng Creeper KingMode") ? "creeper" : "";
@@ -1142,9 +1148,14 @@ public final class KingModeServer implements ModInitializer {
         });
         AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
             if (world.isClient() || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
-            CageRecord record = CAGES.get(cageKey(world.getRegistryKey().getValue().toString(), pos));
+            CageRecord record = CAGES.remove(cageKey(world.getRegistryKey().getValue().toString(), pos));
             if (record == null) return ActionResult.PASS;
-            openCageContents(serverPlayer, world, pos, record);
+            world.breakBlock(pos, false);
+            ItemStack recovered = new ItemStack(Items.SPAWNER);
+            recovered.set(DataComponentTypes.CUSTOM_NAME, Text.literal(record.type.equals("skeleton") ? "§eLồng Skeleton KingMode" : "§aLồng Creeper KingMode"));
+            if (!serverPlayer.getInventory().insertStack(recovered)) serverPlayer.dropItem(recovered, false);
+            saveCages();
+            serverPlayer.sendMessage(Text.literal("§aĐã thu hồi lồng " + record.type + "."));
             return ActionResult.SUCCESS;
         });
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); loadMarket(); loadCages(); seedDefaultShopPrices(); });
