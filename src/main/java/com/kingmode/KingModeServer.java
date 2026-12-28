@@ -87,6 +87,7 @@ public final class KingModeServer implements ModInitializer {
     private static final String EVENT_SHOP_OWNER = "MEO_NE208";
     private static final Map<UUID, TeleportRequest> TPA_REQUESTS = new ConcurrentHashMap<>();
     private static final Map<UUID, PendingHomeTeleport> HOME_TELEPORTS = new ConcurrentHashMap<>();
+    private static final Map<UUID, PendingRtp> PENDING_RTPS = new ConcurrentHashMap<>();
     private static final List<AuctionListing> AUCTION_LISTINGS = new ArrayList<>();
     private static final List<BuyOrder> BUY_ORDERS = new ArrayList<>();
     private static final Map<String, java.math.BigInteger> SELL_PRICES = new ConcurrentHashMap<>();
@@ -109,6 +110,11 @@ public final class KingModeServer implements ModInitializer {
         final UUID requester;
         final long expiresAt;
         TeleportRequest(UUID requester) { this.requester = requester; this.expiresAt = System.currentTimeMillis() + 60_000L; }
+    }
+
+    private static final class PendingRtp {
+        final double x, y, z; int ticks = 100;
+        PendingRtp(ServerPlayerEntity p) { x=p.getX(); y=p.getY(); z=p.getZ(); }
     }
 
     private static final class PendingHomeTeleport {
@@ -248,7 +254,6 @@ public final class KingModeServer implements ModInitializer {
                 @Override public void onSlotClick(int slotIndex, int button, SlotActionType actionType, PlayerEntity clicker) {
                     if (slotIndex >= 0 && slotIndex < size && button == 0 && actionType == SlotActionType.PICKUP
                             && clicker instanceof ServerPlayerEntity serverPlayer) {
-                        serverPlayer.closeHandledScreen();
                         onClick.accept(slotIndex);
                     }
                 }
@@ -368,14 +373,18 @@ public final class KingModeServer implements ModInitializer {
         icons.set(12, menuIcon(Items.NETHERITE_LEGGINGS, "§eQuần Netherite phù phép tối đa §8- §e1.500 SHARD"));
         icons.set(13, menuIcon(Items.NETHERITE_BOOTS, "§eGiày Netherite phù phép tối đa §8- §e1.500 SHARD"));
         icons.set(15, menuIcon(Items.MACE, "§6Mace phù phép tối đa §8- §e2.500 SHARD"));
-        icons.set(16, menuIcon(Items.TRIDENT, "§bTrident phù phép tối đa §8- §e2.000 SHARD"));
+        icons.set(16, menuIcon(Items.TRIDENT, "§bTrident Riptide III §8- §e2.000 SHARD"));
+        icons.set(17, menuIcon(Items.NETHERITE_PICKAXE, "§bCúp Netherite đào x3 khối §8- §e2.500 SHARD"));
+        icons.set(18, menuIcon(Items.NETHERITE_AXE, "§6Rìu chặt cây §8- §e2.000 SHARD"));
+        icons.set(19, menuIcon(Items.NETHERITE_AXE, "§eRìu bán nhanh đồ trong rương §8- §e2.500 SHARD"));
+        icons.set(20, menuIcon(Items.TOTEM_OF_UNDYING, "§eTotem bất tử §8- §e1.500 SHARD"));
         openMenu(player, "§6SHOP §8- §dSHARD", 3, icons, slot -> {
             if (slot == 4) openOrderTextInput(player, "SHOP SHARD", "Số giường (1-6)", raw -> {
                 try { buyShardBeds(player, Integer.parseInt(raw)); }
                 catch (NumberFormatException ex) { player.sendMessage(Text.literal("§cSố lượng không hợp lệ.")); }
             });
             else if (slot >= 10 && slot <= 13) buyShardGear(player, slot);
-            else if (slot == 15 || slot == 16) buyShardGear(player, slot);
+            else if (slot >= 15 && slot <= 20) buyShardGear(player, slot);
         });
         return 1;
     }
@@ -395,6 +404,10 @@ public final class KingModeServer implements ModInitializer {
             case 13 -> { gear = new ItemStack(Items.NETHERITE_BOOTS); price = 1500; }
             case 15 -> { gear = new ItemStack(Items.MACE); price = 2500; }
             case 16 -> { gear = new ItemStack(Items.TRIDENT); price = 2000; }
+            case 17 -> { gear = new ItemStack(Items.NETHERITE_PICKAXE); price = 2500; }
+            case 18 -> { gear = new ItemStack(Items.NETHERITE_AXE); price = 2000; }
+            case 19 -> { gear = new ItemStack(Items.NETHERITE_AXE); price = 2500; }
+            case 20 -> { gear = new ItemStack(Items.TOTEM_OF_UNDYING); price = 1500; }
             default -> { return 0; }
         }
         if (account(player).shards < price) { player.sendMessage(Text.literal("§cKhông đủ SHARD. Cần " + price + " SHARD.")); return 0; }
@@ -414,6 +427,24 @@ public final class KingModeServer implements ModInitializer {
             addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.WIND_BURST, 3);
             addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.UNBREAKING, 3);
             addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.MENDING, 1);
+        } else if (slot == 16) {
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.RIPTIDE, 3);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.IMPALING, 5);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.UNBREAKING, 3);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.MENDING, 1);
+        } else if (slot == 17) {
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.EFFICIENCY, 5);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.FORTUNE, 3);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.UNBREAKING, 3);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.MENDING, 1);
+            gear.set(DataComponentTypes.CUSTOM_NAME, Text.literal("§bCúp đào x3 khối"));
+        } else if (slot == 18 || slot == 19) {
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.EFFICIENCY, 5);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.UNBREAKING, 3);
+            addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.MENDING, 1);
+            gear.set(DataComponentTypes.CUSTOM_NAME, Text.literal(slot == 18 ? "§6Rìu chặt cây" : "§eRìu bán nhanh"));
+        } else if (slot == 20) {
+            gear.set(DataComponentTypes.CUSTOM_NAME, Text.literal("§eTotem KingMode"));
         } else {
             addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.LOYALTY, 3);
             addShardEnchantment(player, gear, net.minecraft.enchantment.Enchantments.IMPALING, 5);
@@ -469,6 +500,8 @@ public final class KingModeServer implements ModInitializer {
     private static void openShopMenu(ServerPlayerEntity player) {
         List<String> categories = new ArrayList<>();
         List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
+        for (int i=0;i<27;i++) icons.set(i, menuIcon(Items.GREEN_STAINED_GLASS_PANE, "§a "));
+        icons.set(4, menuIcon(Items.SPYGLASS, "§a⌕ §fKINGMODE SHOP"));
         String[] names = {"SHARD", "FOOD", "GEAR", "NETHER", "END"};
         net.minecraft.item.Item[] categoryItems = {Items.AMETHYST_SHARD, Items.COOKED_BEEF, Items.DIAMOND_SWORD, Items.NETHERRACK, Items.END_STONE};
         int[] slots = {11, 12, 13, 14, 15};
@@ -507,20 +540,25 @@ public final class KingModeServer implements ModInitializer {
             String commandBase, int maxQuantity, java.math.BigInteger unitPrice, int quantity) {
         int amount = Math.max(1, Math.min(maxQuantity, quantity));
         List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
+        for (int i=0;i<27;i++) icons.set(i, menuIcon(Items.GREEN_STAINED_GLASS_PANE, "§a "));
+        icons.set(9, menuIcon(Items.REDSTONE, "§c-64"));
         icons.set(10, menuIcon(Items.RED_STAINED_GLASS_PANE, "§c-1"));
         icons.set(11, menuIcon(Items.REDSTONE, "§c-16"));
         icons.set(13, menuIcon(item, "§eSố lượng: §f" + amount + " §8| §aTổng: "
             + format(unitPrice.multiply(java.math.BigInteger.valueOf(amount))) + ""));
         icons.set(15, menuIcon(Items.EMERALD, "§a+16"));
         icons.set(16, menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a+1"));
+        icons.set(17, menuIcon(Items.EMERALD_BLOCK, "§a+64"));
         icons.set(22, menuIcon(Items.LIME_CONCRETE, "§aXÁC NHẬN MUA"));
         icons.set(18, menuIcon(Items.BARRIER, "§cHỦY"));
         openMenu(player, title + " §8- §fXÁC NHẬN", 3, icons, slot -> {
             int next = switch (slot) {
+                case 9 -> amount - 64;
                 case 10 -> amount - 1;
                 case 11 -> amount - 16;
                 case 15 -> amount + 16;
                 case 16 -> amount + 1;
+                case 17 -> amount + 64;
                 default -> amount;
             };
             if (slot == 18) {
@@ -530,6 +568,7 @@ public final class KingModeServer implements ModInitializer {
             } else if (slot == 22) {
                 if (title.equals("§6SHOP")) {
                     buyShopItem(player, commandBase.substring("shop buy ".length()), amount);
+                    openShopCategory(player, shopCategory(commandBase.substring("shop buy ".length())));
                 } else if (title.equals("§6EVENT")) {
                     buyEventItem(player, Long.parseLong(commandBase.substring("shop event purchase ".length())), amount);
                 } else {
@@ -1378,6 +1417,14 @@ public final class KingModeServer implements ModInitializer {
                 tickCages(s);
             }
             TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis());
+            java.util.Iterator<Map.Entry<UUID, PendingRtp>> rtpIterator = PENDING_RTPS.entrySet().iterator();
+            while (rtpIterator.hasNext()) {
+                Map.Entry<UUID, PendingRtp> e = rtpIterator.next(); ServerPlayerEntity p = s.getPlayerManager().getPlayer(e.getKey()); PendingRtp pending=e.getValue();
+                if (p==null) { rtpIterator.remove(); continue; }
+                if (p.squaredDistanceTo(pending.x,pending.y,pending.z)>0.04 || !p.isOnGround() || p.getEntityWorld()!=s.getOverworld()) { rtpIterator.remove(); p.sendMessage(Text.literal("§cRTP đã hủy vì bạn di chuyển hoặc rời mặt đất.")); continue; }
+                if (--pending.ticks<=0) { rtpIterator.remove(); ServerWorld w=s.getOverworld(); java.util.concurrent.ThreadLocalRandom random=java.util.concurrent.ThreadLocalRandom.current(); int x=random.nextInt(-29_999_984,29_999_985), z=random.nextInt(-29_999_984,29_999_985); int y=w.getTopY(Heightmap.Type.MOTION_BLOCKING,x,z); p.teleport(w,x+0.5,y,z+0.5,java.util.Set.of(),p.getYaw(),p.getPitch(),false); p.sendMessage(Text.literal("§aRTP hoàn tất!")); }
+                else if (pending.ticks%20==0) p.sendMessage(Text.literal("§eRTP sau "+(pending.ticks/20)+" giây..."));
+            }
             java.util.Iterator<Map.Entry<UUID, PendingHomeTeleport>> homeIterator = HOME_TELEPORTS.entrySet().iterator();
             while (homeIterator.hasNext()) {
                 Map.Entry<UUID, PendingHomeTeleport> entry = homeIterator.next();
@@ -1824,18 +1871,10 @@ public final class KingModeServer implements ModInitializer {
                     }))));
             dispatcher.register(guardedLiteral("rtp").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                net.minecraft.server.world.ServerWorld world = server.getOverworld();
-                if (p.getEntityWorld() != world) {
-                    p.sendMessage(Text.literal("§c/rtp chỉ dùng được ở Overworld."));
-                    return 0;
-                }
-                java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
-                int x = random.nextInt(-29_999_984, 29_999_985);
-                int z = random.nextInt(-29_999_984, 29_999_985);
-                int y = world.getBottomY() + random.nextInt(world.getHeight());
-                p.teleport(world, x + 0.5, y, z + 0.5, java.util.Set.of(), p.getYaw(), p.getPitch(), false);
-                p.sendMessage(Text.literal("§aRTP ngẫu nhiên đến §e" + x + ", " + y + ", " + z + "§a (không kiểm tra an toàn)."));
-                return 1;
+                if (p.getEntityWorld() != server.getOverworld()) { p.sendMessage(Text.literal("§c/rtp chỉ dùng được ở Overworld.")); return 0; }
+                if (!p.isOnGround()) { p.sendMessage(Text.literal("§cBạn phải đứng trên mặt đất mới dùng RTP.")); return 0; }
+                PENDING_RTPS.put(p.getUuid(), new PendingRtp(p));
+                p.sendMessage(Text.literal("§eRTP sau 5 giây. Đứng yên; di chuyển sẽ hủy.")); return 1;
             }));
             dispatcher.register(guardedLiteral("settings").executes(ctx -> {
                 openSettingsMenu(ctx.getSource().getPlayerOrThrow());
@@ -2360,7 +2399,7 @@ public final class KingModeServer implements ModInitializer {
 
     private static String shopCategory(String id) {
         String key = id.toLowerCase(java.util.Locale.ROOT);
-        if (key.contains("end_crystal")) return "GEAR";
+        if (key.contains("end_crystal") || key.endsWith(":ender_eye")) return "GEAR";
         if (key.contains("shard")) return "SHARD";
         if (key.contains("nether") || key.contains("blaze") || key.contains("quartz") || key.contains("ancient_debris") || key.contains("crimson") || key.contains("warped") || key.contains("ghast")) return "NETHER";
         if (key.contains("end") || key.contains("ender") || key.contains("shulker") || key.contains("chorus") || key.contains("dragon")) return "END";
