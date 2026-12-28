@@ -59,6 +59,7 @@ import net.minecraft.entity.ItemEntity;
 import net.minecraft.world.Heightmap;
 import net.minecraft.block.Blocks;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.sound.SoundEvents;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -1340,8 +1341,11 @@ public final class KingModeServer implements ModInitializer {
                         if (onlineAccount.shardStillSeconds >= 5L) {
                             onlineAccount.shardStillSeconds = 0L;
                             onlineAccount.shards++;
-                            online.sendMessage(Text.literal("§d+1 SHARD §7(vì đứng yên 5 giây)"));
+                            online.sendMessage(Text.literal("§d+1 SHARD §7(vì đứng yên 5 giây)"), true);
+                            online.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8F, 1.3F);
                             save();
+                        } else {
+                            online.sendMessage(Text.literal("§dĐứng yên để nhận 1 SHARD: §e" + (5L - onlineAccount.shardStillSeconds) + " giây"), true);
                         }
                     }
                     updatePlayerScoreboard(online);
@@ -1507,6 +1511,8 @@ public final class KingModeServer implements ModInitializer {
                         return 0;
                     }
                     a.money = a.money.subtract(amount); recipient.money = recipient.money.add(amount); save();
+                    from.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8F, 1.2F);
+                    to.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8F, 1.0F);
                     from.sendMessage(Text.literal("§aĐã chuyển " + format(amount) + " VND cho " + to.getName().getString() + "."));
                     to.sendMessage(Text.literal("§aBạn nhận được " + format(amount) + " VND từ " + from.getName().getString() + "."));
                     return 1;
@@ -1520,6 +1526,8 @@ public final class KingModeServer implements ModInitializer {
                     if (from.getUuid().equals(to.getUuid())) return 0;
                     account(from).lastMessageFrom = to.getUuid().toString();
                     account(to).lastMessageFrom = from.getUuid().toString();
+                    from.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING, 0.7F, 1.4F);
+                    to.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING, 0.7F, 1.0F);
                     from.sendMessage(Text.literal("§d[me → " + to.getName().getString() + "] §f" + message));
                     to.sendMessage(Text.literal("§d[" + from.getName().getString() + " → me] §f" + message));
                     return 1;
@@ -1735,25 +1743,12 @@ public final class KingModeServer implements ModInitializer {
                     return 0;
                 }
                 java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
-                net.minecraft.util.math.BlockPos spawn = world.getSpawnPoint().getPos();
-                for (int attempt = 0; attempt < 12; attempt++) {
-                    int x = (int) Math.floor(p.getX()) + random.nextInt(-500, 501);
-                    int z = (int) Math.floor(p.getZ()) + random.nextInt(-500, 501);
-                    net.minecraft.util.math.BlockPos probe = new net.minecraft.util.math.BlockPos(x, world.getBottomY(), z);
-                    if (!world.isChunkLoaded(probe)) continue;
-                    int y = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, x, z);
-                    net.minecraft.util.math.BlockPos feet = new net.minecraft.util.math.BlockPos(x, y, z);
-                    net.minecraft.util.math.BlockPos floor = feet.down();
-                    if (world.getBlockState(floor).isSolidBlock(world, floor)
-                            && world.getBlockState(feet).isAir()
-                            && world.getBlockState(feet.up()).isAir()) {
-                        p.teleport(world, x + 0.5, y, z + 0.5, java.util.Set.of(), p.getYaw(), p.getPitch(), false);
-                        p.sendMessage(Text.literal("§aĐã dịch chuyển ngẫu nhiên đến §e" + x + ", " + y + ", " + z + "§a."));
-                        return 1;
-                    }
-                }
-                p.sendMessage(Text.literal("§cKhông tìm được vị trí an toàn. Hãy thử lại."));
-                return 0;
+                int x = random.nextInt(-29_999_984, 29_999_985);
+                int z = random.nextInt(-29_999_984, 29_999_985);
+                int y = world.getBottomY() + random.nextInt(world.getHeight());
+                p.teleport(world, x + 0.5, y, z + 0.5, java.util.Set.of(), p.getYaw(), p.getPitch(), false);
+                p.sendMessage(Text.literal("§aRTP ngẫu nhiên đến §e" + x + ", " + y + ", " + z + "§a (không kiểm tra an toàn)."));
+                return 1;
             }));
             dispatcher.register(guardedLiteral("settings").executes(ctx -> {
                 openSettingsMenu(ctx.getSource().getPlayerOrThrow());
@@ -1775,11 +1770,15 @@ public final class KingModeServer implements ModInitializer {
                         if (account(to).autoTpa) {
                             from.teleport(server.getWorld(to.getEntityWorld().getRegistryKey()), to.getX(), to.getY(), to.getZ(),
                                 java.util.Set.of(), to.getYaw(), to.getPitch(), false);
+                            from.playSound(SoundEvents.ENTITY_ENDERMAN_TELEPORT, 0.8F, 1.0F);
+                            to.playSound(SoundEvents.ENTITY_ENDERMAN_TELEPORT, 0.8F, 1.0F);
                             from.sendMessage(Text.literal("§aNgười chơi " + to.getName().getString() + " bật tự động chấp nhận TPA. Đã dịch chuyển!"));
                             to.sendMessage(Text.literal("§eĐã tự động chấp nhận yêu cầu TPA từ " + from.getName().getString() + "."));
                             return 1;
                         }
                         TPA_REQUESTS.put(to.getUuid(), new TeleportRequest(from.getUuid()));
+                        from.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING, 0.8F, 0.9F);
+                        to.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.2F);
                         from.sendMessage(Text.literal("§aĐã gửi yêu cầu dịch chuyển đến " + to.getName().getString() + "."));
                         to.sendMessage(Text.literal("§e" + from.getName().getString() + " muốn dịch chuyển đến bạn. Dùng §a/tpaccept §ehoặc §c/tpdeny§e. Yêu cầu hết hạn sau 60 giây."));
                         return 1;
@@ -1797,6 +1796,8 @@ public final class KingModeServer implements ModInitializer {
                     return 0;
                 }
                 requester.teleport(server.getWorld(target.getEntityWorld().getRegistryKey()), target.getX(), target.getY(), target.getZ(), java.util.Set.of(), target.getYaw(), target.getPitch(), false);
+                requester.playSound(SoundEvents.ENTITY_ENDERMAN_TELEPORT, 0.8F, 1.0F);
+                target.playSound(SoundEvents.ENTITY_ENDERMAN_TELEPORT, 0.8F, 1.0F);
                 requester.sendMessage(Text.literal("§aYêu cầu TPA đã được chấp nhận."));
                 target.sendMessage(Text.literal("§aĐã chấp nhận yêu cầu TPA của " + requester.getName().getString() + "."));
                 return 1;
