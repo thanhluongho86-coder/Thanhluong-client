@@ -203,7 +203,7 @@ public final class KingModeServer implements ModInitializer {
         player.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(ScoreboardDisplaySlot.SIDEBAR, objective));
         String[] lines = eventShopOpen ? new String[] {
             "§d§lSỰ KIỆN / SHOP EVENT",
-            "§eMONEY: §f" + format(a.money) + " VND",
+            "§eMONEY: §f" + format(a.money) + "",
             "§bSHARD: §f" + a.shards,
             "§cKILLS: §f" + a.kills,
             "§7DEATHS: §f" + a.deaths,
@@ -212,7 +212,7 @@ public final class KingModeServer implements ModInitializer {
             "§6TEAM: §f" + (a.team == null ? "None" : a.team),
             "§6§lKingMode"
         } : new String[] {
-            "§eMONEY: §f" + format(a.money) + " VND",
+            "§eMONEY: §f" + format(a.money) + "",
             "§bSHARD: §f" + a.shards,
             "§cKILLS: §f" + a.kills,
             "§7DEATHS: §f" + a.deaths,
@@ -468,22 +468,32 @@ public final class KingModeServer implements ModInitializer {
 
     private static void openShopMenu(ServerPlayerEntity player) {
         List<String> categories = new ArrayList<>();
-        List<ItemStack> icons = new ArrayList<>();
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
         String[] names = {"SHARD", "FOOD", "GEAR", "NETHER", "END"};
         net.minecraft.item.Item[] categoryItems = {Items.AMETHYST_SHARD, Items.COOKED_BEEF, Items.DIAMOND_SWORD, Items.NETHERRACK, Items.END_STONE};
+        int[] slots = {11, 12, 13, 14, 15};
         for (int i = 0; i < names.length; i++) {
             final String category = names[i];
             if (SHOP_PRICES.keySet().stream().anyMatch(id -> shopCategory(id).equals(category))) {
                 categories.add(category);
-                icons.add(menuIcon(categoryItems[i], "§e" + category));
+                icons.set(slots[i], menuIcon(categoryItems[i], "§e" + category));
             }
         }
         if (categories.isEmpty()) {
             player.sendMessage(Text.literal("§eShop hiện chưa có vật phẩm."));
             return;
         }
-        openMenu(player, "§6§lKINGMODE §8- §fSHOP", 1, icons, slot -> {
-            if (slot < categories.size()) openShopCategory(player, categories.get(slot));
+        openMenu(player, "§6SHOP", 3, icons, slot -> {
+            for (int i = 0; i < slots.length; i++) {
+                if (slot == slots[i]) {
+                    int categoryIndex = 0;
+                    for (int j = 0; j < i; j++) {
+                        if (SHOP_PRICES.keySet().stream().anyMatch(id -> shopCategory(id).equals(names[j]))) categoryIndex++;
+                    }
+                    if (categoryIndex < categories.size()) openShopCategory(player, categories.get(categoryIndex));
+                    return;
+                }
+            }
         });
     }
 
@@ -499,7 +509,7 @@ public final class KingModeServer implements ModInitializer {
         icons.set(10, menuIcon(Items.RED_STAINED_GLASS_PANE, "§c-1"));
         icons.set(11, menuIcon(Items.REDSTONE, "§c-16"));
         icons.set(13, menuIcon(item, "§eSố lượng: §f" + amount + " §8| §aTổng: "
-            + format(unitPrice.multiply(java.math.BigInteger.valueOf(amount))) + " VND"));
+            + format(unitPrice.multiply(java.math.BigInteger.valueOf(amount))) + ""));
         icons.set(15, menuIcon(Items.EMERALD, "§a+16"));
         icons.set(16, menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a+1"));
         icons.set(22, menuIcon(Items.LIME_CONCRETE, "§aXÁC NHẬN MUA"));
@@ -533,16 +543,18 @@ public final class KingModeServer implements ModInitializer {
     private static void openShopCategory(ServerPlayerEntity player, String category) {
         List<Map.Entry<String, java.math.BigInteger>> entries = SHOP_PRICES.entrySet().stream()
             .filter(entry -> shopCategory(entry.getKey()).equals(category))
-            .sorted(Map.Entry.comparingByKey()).limit(54).toList();
-        List<ItemStack> icons = new ArrayList<>();
-        for (Map.Entry<String, java.math.BigInteger> entry : entries) {
+            .sorted(Map.Entry.comparingByKey()).limit(45).toList();
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(54, ItemStack.EMPTY));
+        for (int i = 0; i < entries.size(); i++) {
+            Map.Entry<String, java.math.BigInteger> entry = entries.get(i);
             Identifier id = Identifier.tryParse(entry.getKey());
             Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
-            icons.add(menuIcon(item, "§e" + entry.getKey() + " §8- §a" + format(entry.getValue()) + " VND"));
+            icons.set(i + 9, menuIcon(item, "§e" + entry.getKey() + " §8- §a" + format(entry.getValue())));
         }
-        openMenu(player, "§6SHOP §8- §f" + category, 6, icons, slot -> {
-            if (slot < entries.size()) {
-                Map.Entry<String, java.math.BigInteger> entry = entries.get(slot);
+        openMenu(player, "§6SHOP -> " + category, 6, icons, slot -> {
+            int index = slot - 9;
+            if (index >= 0 && index < entries.size()) {
+                Map.Entry<String, java.math.BigInteger> entry = entries.get(index);
                 Identifier id = Identifier.tryParse(entry.getKey());
                 Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
                 openPurchaseConfirm(player, "§6SHOP", item, "shop buy " + entry.getKey(),
@@ -566,7 +578,7 @@ public final class KingModeServer implements ModInitializer {
         for (EventItem eventItem : items.subList(0, Math.min(54, items.size()))) {
             Identifier id = Identifier.tryParse(eventItem.itemId);
             Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
-            icons.add(menuIcon(item, "§e" + eventItem.itemId + " §8- §a" + format(eventItem.price) + " VND §8| §fCòn: " + eventItem.stock));
+            icons.add(menuIcon(item, "§e" + eventItem.itemId + " §8- §a" + format(eventItem.price) + " §8| §fCòn: " + eventItem.stock));
         }
         openMenu(player, "§6§lKINGMODE §8- §fEVENT SHOP", 6, icons, slot -> {
             if (slot < items.size() && slot < 54) {
@@ -598,7 +610,7 @@ public final class KingModeServer implements ModInitializer {
                 icon = new ItemStack(item, Math.max(1, Math.min(64, listing.count)));
             }
             boolean own = listing.sellerUuid.equals(player.getUuidAsString());
-            icon.set(DataComponentTypes.CUSTOM_NAME, Text.literal((own ? "§c[HỦY] " : "§e") + listing.count + "x " + listing.itemId + " §8- §a" + format(listing.price) + " VND §8(" + listing.sellerName + ")"));
+            icon.set(DataComponentTypes.CUSTOM_NAME, Text.literal((own ? "§c[HỦY] " : "§e") + listing.count + "x " + listing.itemId + " §8- §a" + format(listing.price) + " §8(" + listing.sellerName + ")"));
             icons.set(i - start, icon);
         }
         if (page > 0) icons.set(45, menuIcon(Items.ARROW, "§e← Trang trước"));
@@ -630,7 +642,7 @@ public final class KingModeServer implements ModInitializer {
                 Identifier id = Identifier.tryParse(listing.itemId);
                 icon = new ItemStack(id == null ? Items.BARRIER : Registries.ITEM.get(id), Math.max(1, Math.min(64, listing.count)));
             }
-            icon.set(DataComponentTypes.CUSTOM_NAME, Text.literal("§c[Chọn để hủy] §f" + listing.count + "x " + listing.itemId + " §8| §a" + format(listing.price) + " VND"));
+            icon.set(DataComponentTypes.CUSTOM_NAME, Text.literal("§c[Chọn để hủy] §f" + listing.count + "x " + listing.itemId + " §8| §a" + format(listing.price) + ""));
             icons.set(i, icon);
         }
         icons.set(53, menuIcon(Items.ARROW, "§7Quay lại /ah"));
@@ -809,7 +821,7 @@ public final class KingModeServer implements ModInitializer {
         icons.set(10, menuIcon(Items.RED_STAINED_GLASS_PANE, "§c-1 món"));
         icons.set(11, menuIcon(Items.REDSTONE, "§c-16 món"));
         icons.set(12, menuIcon(Items.WRITABLE_BOOK, "§b[Nhập số lượng] §fHiện tại: " + amount));
-        icons.set(13, menuIcon(Items.PAPER, "§eGiá/món: §a" + format(price) + " VND"));
+        icons.set(13, menuIcon(Items.PAPER, "§eGiá/món: §a" + format(price) + ""));
         icons.set(14, menuIcon(Items.GOLD_INGOT, "§b[Nhập giá] §fVí dụ: 3K / 1500"));
         icons.set(15, menuIcon(Items.EMERALD, "§a+16 món"));
         icons.set(16, menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a+1 món"));
@@ -817,8 +829,8 @@ public final class KingModeServer implements ModInitializer {
         icons.set(20, menuIcon(Items.REDSTONE_BLOCK, "§cGiảm 10K"));
         icons.set(24, menuIcon(Items.EMERALD_BLOCK, "§aTăng 10K"));
         icons.set(25, menuIcon(Items.LIME_DYE, "§aTăng 1K"));
-        icons.set(21, menuIcon(Items.GOLD_INGOT, "§eTỔNG KÝ QUỸ: §a" + format(price.multiply(java.math.BigInteger.valueOf(amount))) + " VND"));
-        icons.set(22, menuIcon(Items.LIME_CONCRETE, "§aTẠO ĐƠN - KÝ QUỸ " + format(price.multiply(java.math.BigInteger.valueOf(amount))) + " VND"));
+        icons.set(21, menuIcon(Items.GOLD_INGOT, "§eTỔNG KÝ QUỸ: §a" + format(price.multiply(java.math.BigInteger.valueOf(amount))) + ""));
+        icons.set(22, menuIcon(Items.LIME_CONCRETE, "§aTẠO ĐƠN - KÝ QUỸ " + format(price.multiply(java.math.BigInteger.valueOf(amount))) + ""));
         icons.set(18, menuIcon(Items.BARRIER, "§cHỦY"));
         openMenu(player, "§6ORDER §8- §fTHIẾT LẬP ĐƠN", 3, icons, slot -> {
             int nextAmount = switch (slot) {
@@ -862,7 +874,7 @@ public final class KingModeServer implements ModInitializer {
     private static void openOrderCancelConfirm(ServerPlayerEntity player, BuyOrder order) {
         List<ItemStack> icons = new ArrayList<>(Collections.nCopies(9, ItemStack.EMPTY));
         java.math.BigInteger refund = order.unitPrice.multiply(java.math.BigInteger.valueOf(order.remaining));
-        icons.set(2, menuIcon(Items.PAPER, "§eHoàn lại: §a" + format(refund) + " VND"));
+        icons.set(2, menuIcon(Items.PAPER, "§eHoàn lại: §a" + format(refund) + ""));
         icons.set(3, menuIcon(Items.LIME_CONCRETE, "§aXÁC NHẬN HỦY"));
         icons.set(5, menuIcon(Items.RED_CONCRETE, "§cKHÔNG"));
         openMenu(player, "§c§lXÁC NHẬN HỦY ĐƠN", 1, icons, slot -> {
@@ -899,7 +911,7 @@ public final class KingModeServer implements ModInitializer {
             inventorySlots.add(slot);
             ItemStack icon = stack.copy();
             icon.set(DataComponentTypes.CUSTOM_NAME, Text.literal("§aBán " + stack.getCount() + "x " + itemId
-                + " §8| §e" + format(unitPrice.multiply(java.math.BigInteger.valueOf(stack.getCount()))) + " VND"));
+                + " §8| §e" + format(unitPrice.multiply(java.math.BigInteger.valueOf(stack.getCount()))) + ""));
             icons.add(icon);
         }
         if (icons.isEmpty()) {
@@ -929,7 +941,7 @@ public final class KingModeServer implements ModInitializer {
                 player.sendMessage(Text.literal("§cKhông lưu được giao dịch; đã hoàn tác."));
                 return;
             }
-            player.sendMessage(Text.literal("§aĐã bán " + count + "x " + itemId + ", nhận " + format(total) + " VND."));
+            player.sendMessage(Text.literal("§aĐã bán " + count + "x " + itemId + ", nhận " + format(total) + "."));
             openSellMenu(player);
         });
     }
@@ -945,7 +957,7 @@ public final class KingModeServer implements ModInitializer {
         java.math.BigInteger total = unitPrice.multiply(java.math.BigInteger.valueOf(quantity));
         Account a = account(player);
         if (a.money.compareTo(total) < 0) {
-            player.sendMessage(Text.literal("§cKhông đủ tiền ký quỹ. Cần " + format(total) + " VND, số dư của bạn: " + format(a.money) + " VND."));
+            player.sendMessage(Text.literal("§cKhông đủ tiền ký quỹ. Cần " + format(total) + ", số dư của bạn: " + format(a.money) + "."));
             openOrderDraftMenu(player, Registries.ITEM.getId(item).toString(), quantity, unitPrice);
             return;
         }
@@ -966,7 +978,7 @@ public final class KingModeServer implements ModInitializer {
             return;
         }
         player.sendMessage(Text.literal("§aĐã tạo đơn mua " + quantity + "x " + order.itemId
-            + ". Giá/món: " + format(unitPrice) + " VND. Tổng ký quỹ: " + format(total) + " VND."));
+            + ". Giá/món: " + format(unitPrice) + ". Tổng ký quỹ: " + format(total) + "."));
         openOrderMenu(player);
     }
 
@@ -1000,7 +1012,7 @@ public final class KingModeServer implements ModInitializer {
             return;
         }
         player.sendMessage(Text.literal("§aĐã bán tất cả: " + soldItems + " vật phẩm (" + soldStacks
-            + " stack), nhận " + format(total) + " VND."));
+            + " stack), nhận " + format(total) + "."));
         openSellMenu(player);
     }
 
@@ -1492,8 +1504,8 @@ public final class KingModeServer implements ModInitializer {
                             if (amount == null) { admin.sendMessage(Text.literal("§cSố tiền phải lớn hơn 0.")); return 0; }
                             account(target).money = account(target).money.add(amount);
                             if (!save()) { account(target).money = account(target).money.subtract(amount); admin.sendMessage(Text.literal("§cKhông lưu được quà tặng.")); return 0; }
-                            admin.sendMessage(Text.literal("§aĐã tặng " + format(amount) + " VND cho " + target.getName().getString() + "."));
-                            target.sendMessage(Text.literal("§aBạn nhận được " + format(amount) + " VND từ Admin."));
+                            admin.sendMessage(Text.literal("§aĐã tặng " + format(amount) + " cho " + target.getName().getString() + "."));
+                            target.sendMessage(Text.literal("§aBạn nhận được " + format(amount) + " từ Admin."));
                             return 1;
                         }))))
                 .then(guardedLiteral("item")
@@ -1550,7 +1562,7 @@ public final class KingModeServer implements ModInitializer {
                         })))));
             dispatcher.register(guardedLiteral("balance").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                p.sendMessage(Text.literal("§6KingMode §8» §eSố dư: §a" + format(account(p).money) + " VND"));
+                p.sendMessage(Text.literal("§6KingMode §8» §eSố dư: §a" + format(account(p).money) + ""));
                 return 1;
             }));
             dispatcher.register(guardedLiteral("pay")
@@ -1571,8 +1583,8 @@ public final class KingModeServer implements ModInitializer {
                     a.money = a.money.subtract(amount); recipient.money = recipient.money.add(amount); save();
                     from.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8F, 1.2F);
                     to.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8F, 1.0F);
-                    from.sendMessage(Text.literal("§aĐã chuyển " + format(amount) + " VND cho " + to.getName().getString() + "."));
-                    to.sendMessage(Text.literal("§aBạn nhận được " + format(amount) + " VND từ " + from.getName().getString() + "."));
+                    from.sendMessage(Text.literal("§aĐã chuyển " + format(amount) + " cho " + to.getName().getString() + "."));
+                    to.sendMessage(Text.literal("§aBạn nhận được " + format(amount) + " từ " + from.getName().getString() + "."));
                     return 1;
                 }))));
             dispatcher.register(guardedLiteral("msg")
@@ -1637,7 +1649,7 @@ public final class KingModeServer implements ModInitializer {
                                 String itemId = Registries.ITEM.getId(item).toString();
                                 SHOP_PRICES.put(itemId, price);
                                 saveMarket();
-                                ctx.getSource().sendFeedback(() -> Text.literal("§aĐã đặt giá shop: " + itemId + " = " + format(price) + " VND."), true);
+                                ctx.getSource().sendFeedback(() -> Text.literal("§aĐã đặt giá shop: " + itemId + " = " + format(price) + "."), true);
                                 return 1;
                             }))))
                 .then(guardedLiteral("buy")
@@ -1675,7 +1687,7 @@ public final class KingModeServer implements ModInitializer {
                                         EVENT_ITEMS.removeIf(e -> e.itemId.equals(canonicalId));
                                         EVENT_ITEMS.add(new EventItem(canonicalId, eventPrice, stock));
                                         saveEventShop();
-                                        ctx.getSource().sendFeedback(() -> Text.literal("§aĐã thêm " + canonicalId + " vào shop event: " + format(eventPrice) + " VND, tồn kho " + stock + "."), true);
+                                        ctx.getSource().sendFeedback(() -> Text.literal("§aĐã thêm " + canonicalId + " vào shop event: " + format(eventPrice) + ", tồn kho " + stock + "."), true);
                                         return 1;
                                     }))))
                     .then(guardedLiteral("remove")
@@ -1732,7 +1744,7 @@ public final class KingModeServer implements ModInitializer {
                                 java.math.BigInteger total = price.multiply(java.math.BigInteger.valueOf(quantity));
                                 Account a = account(p);
                                 if (a.money.compareTo(total) < 0) {
-                                    p.sendMessage(Text.literal("§cKhông đủ tiền ký quỹ. Cần " + format(total) + " VND.")); return 0;
+                                    p.sendMessage(Text.literal("§cKhông đủ tiền ký quỹ. Cần " + format(total) + ".")); return 0;
                                 }
                                 long ownOrders = BUY_ORDERS.stream().filter(o -> o.buyerUuid.equals(p.getUuidAsString())).count();
                                 if (ownOrders >= 16) { p.sendMessage(Text.literal("§cBạn chỉ được tạo tối đa 16 đơn ORDER đang hoạt động.")); return 0; }
@@ -1745,7 +1757,7 @@ public final class KingModeServer implements ModInitializer {
                                     p.sendMessage(Text.literal("§cKhông lưu được đơn; tiền đã được hoàn lại.")); return 0;
                                 }
                                 p.sendMessage(Text.literal("§aĐã tạo đơn mua " + quantity + "x " + order.itemId
-                                    + " với giá " + format(price) + "/món. Đã ký quỹ " + format(total) + " VND."));
+                                    + " với giá " + format(price) + "/món. Đã ký quỹ " + format(total) + "."));
                                 return 1;
                             })))))
                 .then(guardedLiteral("cancel")
@@ -1762,7 +1774,7 @@ public final class KingModeServer implements ModInitializer {
                             BUY_ORDERS.add(order); a.money = a.money.subtract(refund); save(); saveMarket();
                             p.sendMessage(Text.literal("§cHủy đơn thất bại; đã giữ nguyên đơn và số dư.")); return 0;
                         }
-                        p.sendMessage(Text.literal("§aĐã hủy đơn. Hoàn " + format(refund) + " VND cho phần chưa khớp."));
+                        p.sendMessage(Text.literal("§aĐã hủy đơn. Hoàn " + format(refund) + " cho phần chưa khớp."));
                         return 1;
                     })))
                 .then(guardedLiteral("fulfill")
@@ -1788,7 +1800,7 @@ public final class KingModeServer implements ModInitializer {
                             saveMarket(); save();
                             seller.sendMessage(Text.literal("§cKhông lưu được giao dịch; đã hoàn tác.")); return 0;
                         }
-                        seller.sendMessage(Text.literal("§aĐã giao " + count + "x " + order.itemId + ", nhận " + format(payout) + " VND."));
+                        seller.sendMessage(Text.literal("§aĐã giao " + count + "x " + order.itemId + ", nhận " + format(payout) + "."));
                         ServerPlayerEntity buyer = server.getPlayerManager().getPlayer(UUID.fromString(order.buyerUuid));
                         if (buyer != null) buyer.sendMessage(Text.literal("§aĐơn mua của bạn đã được khớp " + count + "x " + order.itemId + "."));
                         return 1;
@@ -1982,7 +1994,7 @@ public final class KingModeServer implements ModInitializer {
                         return 0;
                     }
                     held.decrement(listing.count);
-                    p.sendMessage(Text.literal("§aĐã đăng " + listing.count + "x " + listing.itemId + " lên /ah với giá tổng " + format(listing.price) + " VND."));
+                    p.sendMessage(Text.literal("§aĐã đăng " + listing.count + "x " + listing.itemId + " lên /ah với giá tổng " + format(listing.price) + "."));
                     return 1;
                 })));
             dispatcher.register(guardedLiteral("ah")
@@ -2087,9 +2099,9 @@ public final class KingModeServer implements ModInitializer {
                             buyer.sendMessage(Text.literal("§cGiao dịch không lưu được. Đã hoàn tác; hãy thử lại."));
                             return 0;
                         }
-                        buyer.sendMessage(Text.literal("§aĐã mua thành công với giá " + format(listing.price) + " VND."));
+                        buyer.sendMessage(Text.literal("§aĐã mua thành công với giá " + format(listing.price) + "."));
                         ServerPlayerEntity seller = server.getPlayerManager().getPlayer(UUID.fromString(listing.sellerUuid));
-                        if (seller != null) seller.sendMessage(Text.literal("§aMón đồ của bạn đã được bán. Bạn nhận " + format(listing.price) + " VND."));
+                        if (seller != null) seller.sendMessage(Text.literal("§aMón đồ của bạn đã được bán. Bạn nhận " + format(listing.price) + "."));
                         return 1;
                     }))));
             dispatcher.register(guardedLiteral("sell")
@@ -2111,7 +2123,7 @@ public final class KingModeServer implements ModInitializer {
                     held.decrement(count);
                     a.money = a.money.add(total);
                     save();
-                    p.sendMessage(Text.literal("§aĐã bán " + count + "x " + itemId + " cho hệ thống, nhận " + format(total) + " VND."));
+                    p.sendMessage(Text.literal("§aĐã bán " + count + "x " + itemId + " cho hệ thống, nhận " + format(total) + "."));
                     return 1;
                 }))
                 .then(guardedLiteral("price")
@@ -2126,14 +2138,14 @@ public final class KingModeServer implements ModInitializer {
                             if (price == null) { ctx.getSource().sendError(Text.literal("Giá phải là số nguyên dương.")); return 0; }
                             SELL_PRICES.put(Registries.ITEM.getId(item).toString(), price);
                             saveMarket();
-                            ctx.getSource().sendFeedback(() -> Text.literal("§aĐã đặt giá thu mua " + rawId + ": " + format(SELL_PRICES.get(Registries.ITEM.getId(item).toString())) + " VND mỗi món."), true);
+                            ctx.getSource().sendFeedback(() -> Text.literal("§aĐã đặt giá thu mua " + rawId + ": " + format(SELL_PRICES.get(Registries.ITEM.getId(item).toString())) + " mỗi món."), true);
                             return 1;
                         })))));
             dispatcher.register(guardedLiteral("stats").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 Account a = account(p);
                 p.sendMessage(Text.literal("§6§lKINGMODE STATS"));
-                p.sendMessage(Text.literal("§eMONEY: §a" + format(a.money) + " VND"));
+                p.sendMessage(Text.literal("§eMONEY: §a" + format(a.money) + ""));
                 p.sendMessage(Text.literal("§eSHARD: §d" + a.shards + " §8| §eKILLS: §c" + a.kills + " §8| §eDEATHS: §f" + a.deaths));
                 p.sendMessage(Text.literal("§eKEY: §6" + a.keys + " §8| §ePLAYED: §f" + (a.playedSeconds / 3600) + "h " + ((a.playedSeconds % 3600) / 60) + "m"));
                 p.sendMessage(Text.literal("§eTEAM: §b" + a.team));
@@ -2317,6 +2329,15 @@ public final class KingModeServer implements ModInitializer {
                 changed = true;
             }
         }
+        for (Map.Entry<String, java.math.BigInteger> entry : new ArrayList<>(SHOP_PRICES.entrySet())) {
+            java.math.BigInteger current = entry.getValue();
+            java.math.BigInteger adjusted = current.max(java.math.BigInteger.valueOf(500L))
+                .min(java.math.BigInteger.valueOf(2_500L));
+            if (!adjusted.equals(current)) {
+                SHOP_PRICES.put(entry.getKey(), adjusted);
+                changed = true;
+            }
+        }
         if (changed) saveMarket();
     }
 
@@ -2341,7 +2362,7 @@ public final class KingModeServer implements ModInitializer {
         }
         java.math.BigInteger total = unitPrice.multiply(java.math.BigInteger.valueOf(quantity));
         Account a = account(player);
-        if (a.money.compareTo(total) < 0) { player.sendMessage(Text.literal("§cKhông đủ tiền. Cần " + format(total) + " VND.")); return 0; }
+        if (a.money.compareTo(total) < 0) { player.sendMessage(Text.literal("§cKhông đủ tiền. Cần " + format(total) + ".")); return 0; }
         if (!canFit(player, item, (int) quantity)) {
             player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ. Bạn chưa bị trừ tiền."));
             return 0;
@@ -2353,7 +2374,7 @@ public final class KingModeServer implements ModInitializer {
         }
         a.money = a.money.subtract(total);
         save();
-        player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + canonicalId + " với giá " + format(total) + " VND."));
+        player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + canonicalId + " với giá " + format(total) + "."));
         return 1;
     }
 
@@ -2374,7 +2395,7 @@ public final class KingModeServer implements ModInitializer {
         java.math.BigInteger total = entry.price.multiply(java.math.BigInteger.valueOf(quantity));
         Account a = account(player);
         if (a.money.compareTo(total) < 0) {
-            player.sendMessage(Text.literal("§cKhông đủ tiền. Cần " + format(total) + " VND."));
+            player.sendMessage(Text.literal("§cKhông đủ tiền. Cần " + format(total) + "."));
             return 0;
         }
         if (!canFit(player, item, (int) quantity)) {
@@ -2390,7 +2411,7 @@ public final class KingModeServer implements ModInitializer {
         entry.stock -= (int) quantity;
         save();
         saveEventShop();
-        player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + entry.itemId + " với giá " + format(total) + " VND. §7Còn " + entry.stock + " món."));
+        player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + entry.itemId + " với giá " + format(total) + ". §7Còn " + entry.stock + " món."));
         return 1;
     }
 
@@ -2461,9 +2482,11 @@ public final class KingModeServer implements ModInitializer {
         java.math.BigInteger thousand = java.math.BigInteger.valueOf(1_000L);
         java.math.BigInteger million = java.math.BigInteger.valueOf(1_000_000L);
         java.math.BigInteger billion = java.math.BigInteger.valueOf(1_000_000_000L);
+        java.math.BigInteger trillion = java.math.BigInteger.valueOf(1_000_000_000_000L);
         java.math.BigInteger divisor;
         String suffix;
-        if (abs.compareTo(billion) >= 0) { divisor = billion; suffix = "B"; }
+        if (abs.compareTo(trillion) >= 0) { divisor = trillion; suffix = "T"; }
+        else if (abs.compareTo(billion) >= 0) { divisor = billion; suffix = "B"; }
         else if (abs.compareTo(million) >= 0) { divisor = million; suffix = "M"; }
         else if (abs.compareTo(thousand) >= 0) { divisor = thousand; suffix = "K"; }
         else return n.toString();
