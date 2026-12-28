@@ -909,12 +909,13 @@ public final class KingModeServer implements ModInitializer {
     private static void openHomeMenu(ServerPlayerEntity player) {
         Account data = account(player);
         List<ItemStack> icons = new ArrayList<>();
-        for (int i = 1; i <= 3; i++) {
+        for (int i = 1; i <= 9; i++) {
+            boolean unlocked = i <= 3 + data.purchasedBeds;
             boolean saved = data.homes.containsKey("home" + i);
-            icons.add(menuIcon(saved ? Items.YELLOW_BED : Items.RED_BED,
-                (saved ? "§eNhà " : "§cÔ trống ") + i));
+            icons.add(menuIcon(!unlocked ? Items.GRAY_BED : saved ? Items.YELLOW_BED : Items.RED_BED,
+                (!unlocked ? "§8Khóa " : saved ? "§eNhà " : "§cÔ trống ") + i));
         }
-        openMenu(player, "§6§lKINGMODE §8- §fHOME", 1, icons, slot -> {
+        openMenu(player, "§6§lKINGMODE §8- §fHOME", 2, icons, slot -> {
             int home = slot + 1;
             double[] pos = account(player).homes.get("home" + home);
             if (pos == null) {
@@ -1509,7 +1510,7 @@ public final class KingModeServer implements ModInitializer {
                         .executes(ctx -> { eventShopOpen = false; saveEventShopState(); ctx.getSource().sendFeedback(() -> Text.literal("§cĐã đóng shop event."), true); return 1; })))));
             dispatcher.register(guardedLiteral("shop")
                 .then(guardedLiteral("shard").executes(ctx -> openShardShop(ctx.getSource().getPlayerOrThrow()))
-                    .then(guardedLiteral("buybed").then(CommandManager.argument("amount", LongArgumentType.longArg(1, 6))
+                    .then(guardedLiteral("buybed").then(CommandManager.argument("amount", LongArgumentType.longArg(1, 9))
                         .executes(ctx -> buyShardBeds(ctx.getSource().getPlayerOrThrow(), (int)LongArgumentType.getLong(ctx, "amount"))))))
                 .then(guardedLiteral("key").executes(ctx -> openKeyShop(ctx.getSource().getPlayerOrThrow()))
                     .then(guardedLiteral("buy").then(CommandManager.argument("type", StringArgumentType.word())
