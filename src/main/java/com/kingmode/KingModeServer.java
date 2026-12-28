@@ -12,6 +12,7 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.server.MinecraftServer;
@@ -50,6 +51,10 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.security.SecureRandom;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+import java.util.Base64;
 
 public final class KingModeServer implements ModInitializer {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -67,6 +72,8 @@ public final class KingModeServer implements ModInitializer {
     private static final Map<String, java.math.BigInteger> SHOP_PRICES = new ConcurrentHashMap<>();
     private static final Map<UUID, Scoreboard> PLAYER_SCOREBOARDS = new ConcurrentHashMap<>();
     private static final Map<UUID, ScoreboardObjective> PLAYER_OBJECTIVES = new ConcurrentHashMap<>();
+    private static final Map<UUID, double[]> UNAUTHENTICATED = new ConcurrentHashMap<>();
+    private static final String ADMIN_NAME = "MEO_NE208";
     private static long playtimeTickCounter = 0L;
     private static long autosaveTickCounter = 0L;
 
@@ -129,6 +136,7 @@ public final class KingModeServer implements ModInitializer {
         String invitedTeam = "";
         Map<String, double[]> homes = new ConcurrentHashMap<>();
         String lastMessageFrom = "";
+        String passwordHash = "";
     }
 
     private static void updatePlayerScoreboard(ServerPlayerEntity player) {
@@ -511,6 +519,7 @@ public final class KingModeServer implements ModInitializer {
         icons.set(20, menuIcon(Items.REDSTONE_BLOCK, "§cGiảm 10K"));
         icons.set(24, menuIcon(Items.EMERALD_BLOCK, "§aTăng 10K"));
         icons.set(25, menuIcon(Items.LIME_DYE, "§aTăng 1K"));
+        icons.set(21, menuIcon(Items.GOLD_INGOT, "§eTỔNG KÝ QUỸ: §a" + format(price.multiply(java.math.BigInteger.valueOf(amount))) + " VND"));
         icons.set(22, menuIcon(Items.LIME_CONCRETE, "§aTẠO ĐƠN - KÝ QUỸ " + format(price.multiply(java.math.BigInteger.valueOf(amount))) + " VND"));
         icons.set(18, menuIcon(Items.BARRIER, "§cHỦY"));
         openMenu(player, "§6ORDER §8- §fTHIẾT LẬP ĐƠN", 3, icons, slot -> {
@@ -734,6 +743,73 @@ public final class KingModeServer implements ModInitializer {
         return hours + "h " + minutes + "m";
     }
 
+    private static String hashPassword(String password) {
+        try {
+            byte[] salt = new byte[16];
+            new SecureRandom().nextBytes(salt);
+            PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt, 120_000, 256);
+            byte[] hash = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+            spec.clearPassword();
+            return Base64.getEncoder().encodeToString(salt) + ":" + Base64.getEncoder().encodeToString(hash);
+        } catch (Exception e) { throw new IllegalStateException("Password hashing unavailable", e); }
+    }
+
+    private static boolean verifyPassword(String password, String stored) {
+        try {
+            String[] parts = stored.split(":", 2);
+            if (parts.length != 2) return false;
+            byte[] salt = Base64.getDecoder().decode(parts[0]);
+            byte[] expected = Base64.getDecoder().decode(parts[1]);
+            PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt, 120_000, expected.length * 8);
+            byte[] actual = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+            spec.clearPassword();
+            return java.security.MessageDigest.isEqual(expected, actual);
+        } catch (Exception e) { return false; }
+    }
+
+    private static void openPasswordSetup(ServerPlayerEntity player) {
+        openOrderTextInput(player, "KINGMODE - TẠO MẬT KHẨU", "Nhập mật khẩu mới", password -> {
+            if (password.length() < 6 || password.length() > 64 || password.contains(" ")) {
+                player.sendMessage(Text.literal("§cMật khẩu cần 6-64 ký tự và không chứa dấu cách."));
+                openPasswordSetup(player);
+                return;
+            }
+            openOrderTextInput(player, "KINGMODE - XÁC NHẬN MẬT KHẨU", "Nhập lại mật khẩu", confirm -> {
+                if (!password.equals(confirm)) {
+                    player.sendMessage(Text.literal("§cMật khẩu xác nhận không khớp. Hãy tạo lại."));
+                    openPasswordSetup(player);
+                    return;
+                }
+                Account data = account(player);
+                data.passwordHash = hashPassword(password);
+                if (!save()) {
+                    data.passwordHash = "";
+                    player.sendMessage(Text.literal("§cKhông lưu được mật khẩu. Vui lòng thử lại."));
+                    openPasswordSetup(player);
+                    return;
+                }
+                UNAUTHENTICATED.remove(player.getUuid());
+                player.sendMessage(Text.literal("§aĐã tạo mật khẩu và đăng nhập thành công!"));
+            });
+        });
+    }
+
+    private static void openPasswordLogin(ServerPlayerEntity player) {
+        openOrderTextInput(player, "KINGMODE - ĐĂNG NHẬP", "Nhập mật khẩu", password -> {
+            if (!verifyPassword(password, account(player).passwordHash)) {
+                player.sendMessage(Text.literal("§cMật khẩu không đúng. Hãy thử lại."));
+                openPasswordLogin(player);
+                return;
+            }
+            UNAUTHENTICATED.remove(player.getUuid());
+            player.sendMessage(Text.literal("§aĐăng nhập thành công. Chúc bạn chơi vui!"));
+        });
+    }
+
+    private static boolean isKingModeAdmin(ServerPlayerEntity player) {
+        return ADMIN_NAME.equalsIgnoreCase(player.getName().getString());
+    }
+
     private static Account account(ServerPlayerEntity player) {
         return ACCOUNTS.computeIfAbsent(player.getUuid(), id -> new Account());
     }
@@ -741,7 +817,19 @@ public final class KingModeServer implements ModInitializer {
     @Override
     public void onInitialize() {
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); loadMarket(); seedDefaultShopPrices(); });
-        ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); saveMarket(); TPA_REQUESTS.clear(); });
+        ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); saveMarket(); TPA_REQUESTS.clear(); UNAUTHENTICATED.clear(); });
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> s.execute(() -> {
+            ServerPlayerEntity player = handler.getPlayer();
+            Account data = account(player);
+            UNAUTHENTICATED.put(player.getUuid(), new double[]{player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch()});
+            if (data.passwordHash == null || data.passwordHash.isBlank()) {
+                player.sendMessage(Text.literal("§6KingMode §8» §eBạn cần tạo mật khẩu để bảo vệ tài khoản."));
+                openPasswordSetup(player);
+            } else {
+                player.sendMessage(Text.literal("§6KingMode §8» §eNhập mật khẩu để đăng nhập."));
+                openPasswordLogin(player);
+            }
+        }));
         ServerTickEvents.END_SERVER_TICK.register(s -> {
             TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis());
             java.util.Iterator<Map.Entry<UUID, PendingHomeTeleport>> homeIterator = HOME_TELEPORTS.entrySet().iterator();
@@ -750,6 +838,12 @@ public final class KingModeServer implements ModInitializer {
                 ServerPlayerEntity player = s.getPlayerManager().getPlayer(entry.getKey());
                 PendingHomeTeleport pending = entry.getValue();
                 if (player == null) { homeIterator.remove(); continue; }
+                double[] lockedAt = UNAUTHENTICATED.get(player.getUuid());
+                if (lockedAt != null) {
+                    player.setVelocity(0.0, 0.0, 0.0);
+                    player.teleport(s.getWorld(player.getEntityWorld().getRegistryKey()), lockedAt[0], lockedAt[1], lockedAt[2], java.util.Set.of(), (float) lockedAt[3], (float) lockedAt[4], false);
+                    continue;
+                }
                 double dx = player.getX() - pending.startX, dy = player.getY() - pending.startY, dz = player.getZ() - pending.startZ;
                 if (dx * dx + dy * dy + dz * dz > 0.01) {
                     homeIterator.remove();
@@ -788,6 +882,41 @@ public final class KingModeServer implements ModInitializer {
             save();
         });
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+            dispatcher.register(CommandManager.literal("Gift")
+                .then(CommandManager.literal("Money")
+                    .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
+                        .then(CommandManager.argument("amount", StringArgumentType.word()).executes(ctx -> {
+                            ServerPlayerEntity admin = ctx.getSource().getPlayerOrThrow();
+                            if (!isKingModeAdmin(admin)) { admin.sendMessage(Text.literal("§cChỉ MEO_NE208 mới được dùng lệnh này.")); return 0; }
+                            ServerPlayerEntity target = net.minecraft.command.argument.EntityArgumentType.getPlayer(ctx, "player");
+                            java.math.BigInteger amount = parsePositiveMoney(StringArgumentType.getString(ctx, "amount"));
+                            if (amount == null) { admin.sendMessage(Text.literal("§cSố tiền phải lớn hơn 0.")); return 0; }
+                            account(target).money = account(target).money.add(amount);
+                            if (!save()) { account(target).money = account(target).money.subtract(amount); admin.sendMessage(Text.literal("§cKhông lưu được quà tặng.")); return 0; }
+                            admin.sendMessage(Text.literal("§aĐã tặng " + format(amount) + " VND cho " + target.getName().getString() + "."));
+                            target.sendMessage(Text.literal("§aBạn nhận được " + format(amount) + " VND từ Admin."));
+                            return 1;
+                        }))))
+                .then(CommandManager.literal("item")
+                    .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
+                        .then(CommandManager.argument("quantity", LongArgumentType.longArg(1, 2304)).executes(ctx -> {
+                            ServerPlayerEntity admin = ctx.getSource().getPlayerOrThrow();
+                            if (!isKingModeAdmin(admin)) { admin.sendMessage(Text.literal("§cChỉ MEO_NE208 mới được dùng lệnh này.")); return 0; }
+                            ServerPlayerEntity target = net.minecraft.command.argument.EntityArgumentType.getPlayer(ctx, "player");
+                            ItemStack held = admin.getMainHandStack();
+                            int quantity = (int) LongArgumentType.getLong(ctx, "quantity");
+                            if (held.isEmpty()) { admin.sendMessage(Text.literal("§cHãy cầm vật phẩm muốn tặng trên tay.")); return 0; }
+                            if (!canFit(target, held.getItem(), quantity)) { admin.sendMessage(Text.literal("§cTúi đồ người nhận không đủ chỗ.")); return 0; }
+                            int left = quantity;
+                            while (left > 0) {
+                                int part = Math.min(left, held.getMaxCount());
+                                target.getInventory().insertStack(new ItemStack(held.getItem(), part));
+                                left -= part;
+                            }
+                            target.sendMessage(Text.literal("§aBạn nhận được " + quantity + "x " + Registries.ITEM.getId(held.getItem()) + " từ Admin."));
+                            admin.sendMessage(Text.literal("§aĐã tặng " + quantity + "x " + Registries.ITEM.getId(held.getItem()) + " cho " + target.getName().getString() + "."));
+                            return 1;
+                        })))));
             dispatcher.register(CommandManager.literal("balance").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 p.sendMessage(Text.literal("§6KingMode §8» §eSố dư: §a" + format(account(p).money) + " VND"));
