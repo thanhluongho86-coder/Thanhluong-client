@@ -1362,6 +1362,38 @@ public final class KingModeServer implements ModInitializer {
                             admin.sendMessage(Text.literal("§aĐã tặng " + quantity + "x " + Registries.ITEM.getId(held.getItem()) + " cho " + target.getName().getString() + "."));
                             return 1;
                         })))));
+
+            dispatcher.register(guardedLiteral("Gift")
+                .then(guardedLiteral("shard")
+                    .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
+                        .then(CommandManager.argument("amount", LongArgumentType.longArg(1)).executes(ctx -> {
+                            ServerPlayerEntity admin = ctx.getSource().getPlayerOrThrow();
+                            if (!isKingModeAdmin(admin)) { admin.sendMessage(Text.literal("§cChỉ MEO_NE208 mới được dùng lệnh này.")); return 0; }
+                            ServerPlayerEntity target = net.minecraft.command.argument.EntityArgumentType.getPlayer(ctx, "player");
+                            long amount = LongArgumentType.getLong(ctx, "amount");
+                            Account recipient = account(target);
+                            if (recipient.shards > Long.MAX_VALUE - amount) { admin.sendMessage(Text.literal("§cSố SHARD vượt giới hạn.")); return 0; }
+                            recipient.shards += amount;
+                            if (!save()) { recipient.shards -= amount; admin.sendMessage(Text.literal("§cKhông lưu được quà tặng.")); return 0; }
+                            admin.sendMessage(Text.literal("§aĐã tặng " + amount + " SHARD cho " + target.getName().getString() + "."));
+                            target.sendMessage(Text.literal("§dBạn nhận được " + amount + " SHARD từ Admin."));
+                            return 1;
+                        }))))
+                .then(guardedLiteral("key")
+                    .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
+                        .then(CommandManager.argument("amount", LongArgumentType.longArg(1)).executes(ctx -> {
+                            ServerPlayerEntity admin = ctx.getSource().getPlayerOrThrow();
+                            if (!isKingModeAdmin(admin)) { admin.sendMessage(Text.literal("§cChỉ MEO_NE208 mới được dùng lệnh này.")); return 0; }
+                            ServerPlayerEntity target = net.minecraft.command.argument.EntityArgumentType.getPlayer(ctx, "player");
+                            long amount = LongArgumentType.getLong(ctx, "amount");
+                            Account recipient = account(target);
+                            if (recipient.keys > Long.MAX_VALUE - amount) { admin.sendMessage(Text.literal("§cSố KEY vượt giới hạn.")); return 0; }
+                            recipient.keys += amount;
+                            if (!save()) { recipient.keys -= amount; admin.sendMessage(Text.literal("§cKhông lưu được quà tặng.")); return 0; }
+                            admin.sendMessage(Text.literal("§aĐã tặng " + amount + " KEY cho " + target.getName().getString() + "."));
+                            target.sendMessage(Text.literal("§6Bạn nhận được " + amount + " KEY từ Admin."));
+                            return 1;
+                        })))));
             dispatcher.register(guardedLiteral("balance").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 p.sendMessage(Text.literal("§6KingMode §8» §eSố dư: §a" + format(account(p).money) + " VND"));
