@@ -42,6 +42,12 @@ import net.minecraft.network.packet.s2c.play.ScoreboardDisplayS2CPacket;
 import net.minecraft.network.packet.s2c.play.ScoreboardScoreUpdateS2CPacket;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.world.World;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.block.Blocks;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -142,6 +148,8 @@ public final class KingModeServer implements ModInitializer {
         boolean scoreboardEnabled = true;
         boolean autoTpa = false;
         boolean nightVision = false;
+        double[] lastSmpPosition;
+        String lastSmpDimension = "";
     }
 
     private static void updatePlayerScoreboard(ServerPlayerEntity player) {
@@ -818,9 +826,7 @@ public final class KingModeServer implements ModInitializer {
                     openPasswordSetup(player);
                     return;
                 }
-                UNAUTHENTICATED.remove(player.getUuid());
-                applyNightVision(player);
-                updatePlayerScoreboard(player);
+                completeAuthentication(player);
                 player.sendMessage(Text.literal("§aĐã tạo mật khẩu và đăng nhập thành công!"));
             });
         });
@@ -833,13 +839,56 @@ public final class KingModeServer implements ModInitializer {
                 openPasswordLogin(player);
                 return;
             }
-            UNAUTHENTICATED.remove(player.getUuid());
-            applyNightVision(player);
-            updatePlayerScoreboard(player);
+            completeAuthentication(player);
             player.sendMessage(Text.literal("§aĐăng nhập thành công. Chúc bạn chơi vui!"));
         });
     }
 
+
+    private static double[] loginAreaPosition(ServerWorld world) {
+        BlockPos spawn = world.getSpawnPos();
+        int x = spawn.getX() + 256, y = 200, z = spawn.getZ() + 256;
+        for (int dx = 0; dx < 9; dx++) for (int dz = 0; dz < 9; dz++) {
+            world.setBlockState(new BlockPos(x + dx, y - 1, z + dz), Blocks.POLISHED_ANDESITE.getDefaultState());
+            world.setBlockState(new BlockPos(x + dx, y + 5, z + dz), Blocks.GLASS.getDefaultState());
+        }
+        for (int dy = 0; dy < 5; dy++) for (int dx = 0; dx < 9; dx++) {
+            world.setBlockState(new BlockPos(x + dx, y + dy, z), Blocks.GLASS.getDefaultState());
+            world.setBlockState(new BlockPos(x + dx, y + dy, z + 8), Blocks.GLASS.getDefaultState());
+        }
+        for (int dy = 0; dy < 5; dy++) for (int dz = 0; dz < 9; dz++) {
+            world.setBlockState(new BlockPos(x, y + dy, z + dz), Blocks.GLASS.getDefaultState());
+            world.setBlockState(new BlockPos(x + 8, y + dy, z + dz), Blocks.GLASS.getDefaultState());
+        }
+        for (int dx = 1; dx < 8; dx++) for (int dy = 0; dy < 5; dy++) for (int dz = 1; dz < 8; dz++)
+            world.setBlockState(new BlockPos(x + dx, y + dy, z + dz), Blocks.AIR.getDefaultState());
+        return new double[] {x + 4.5, y, z + 4.5, 0.0, 0.0};
+    }
+
+    private static void completeAuthentication(ServerPlayerEntity player) {
+        UNAUTHENTICATED.remove(player.getUuid());
+        Account data = account(player);
+        ServerWorld destination = null;
+        if (data.lastSmpDimension != null && !data.lastSmpDimension.isBlank()) {
+            Identifier dimensionId = Identifier.tryParse(data.lastSmpDimension);
+            if (dimensionId != null) {
+                try { destination = server.getWorld(RegistryKey.of(RegistryKeys.WORLD, dimensionId)); }
+                catch (Exception ignored) {}
+            }
+        }
+        if (destination == null) destination = server.getOverworld();
+        double[] pos = data.lastSmpPosition;
+        if (pos != null && pos.length >= 5) {
+            player.teleport(destination, pos[0], pos[1], pos[2], java.util.Set.of(), (float) pos[3], (float) pos[4], false);
+        } else {
+            BlockPos spawn = destination.getSpawnPos();
+            player.teleport(destination, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
+                java.util.Set.of(), player.getYaw(), player.getPitch(), false);
+        }
+        applyNightVision(player);
+        updatePlayerScoreboard(player);
+        save();
+    }
 
     private static void openAuthMenu(ServerPlayerEntity player) {
         boolean registered = account(player).passwordHash != null && !account(player).passwordHash.isBlank();
@@ -924,14 +973,30 @@ public final class KingModeServer implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); saveMarket(); TPA_REQUESTS.clear(); UNAUTHENTICATED.clear(); });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> s.execute(() -> {
             ServerPlayerEntity player = handler.getPlayer();
-            UNAUTHENTICATED.put(player.getUuid(), new double[]{player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch()});
+            Account data = account(player);
+            if (data.lastSmpPosition == null || data.lastSmpPosition.length < 5) {
+                data.lastSmpPosition = new double[]{player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch()};
+                data.lastSmpDimension = player.getEntityWorld().getRegistryKey().getValue().toString();
+            }
+            ServerWorld loginWorld = s.getOverworld();
+            double[] loginPos = loginAreaPosition(loginWorld);
+            UNAUTHENTICATED.put(player.getUuid(), loginPos);
             PLAYER_OBJECTIVES.remove(player.getUuid());
             PLAYER_SCOREBOARDS.remove(player.getUuid());
             player.setVelocity(0.0, 0.0, 0.0);
+            player.teleport(loginWorld, loginPos[0], loginPos[1], loginPos[2],
+                java.util.Set.of(), (float) loginPos[3], (float) loginPos[4], false);
             openAuthMenu(player);
         }));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, s) -> {
-            UUID playerId = handler.getPlayer().getUuid();
+            ServerPlayerEntity player = handler.getPlayer();
+            UUID playerId = player.getUuid();
+            if (!UNAUTHENTICATED.containsKey(playerId)) {
+                Account data = account(player);
+                data.lastSmpPosition = new double[]{player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch()};
+                data.lastSmpDimension = player.getEntityWorld().getRegistryKey().getValue().toString();
+                save();
+            }
             UNAUTHENTICATED.remove(playerId);
             PLAYER_OBJECTIVES.remove(playerId);
             PLAYER_SCOREBOARDS.remove(playerId);
@@ -943,8 +1008,11 @@ public final class KingModeServer implements ModInitializer {
                 double[] pos = entry.getValue();
                 lockedPlayer.setVelocity(0.0, 0.0, 0.0);
                 lockedPlayer.fallDistance = 0.0F;
-                lockedPlayer.teleport(s.getWorld(lockedPlayer.getEntityWorld().getRegistryKey()),
-                    pos[0], pos[1], pos[2], java.util.Set.of(), (float) pos[3], (float) pos[4], false);
+                double dx = lockedPlayer.getX() - pos[0], dy = lockedPlayer.getY() - pos[1], dz = lockedPlayer.getZ() - pos[2];
+                if (lockedPlayer.getEntityWorld() != s.getOverworld() || dx * dx + dy * dy + dz * dz > 0.25) {
+                    lockedPlayer.teleport(s.getOverworld(), pos[0], pos[1], pos[2],
+                        java.util.Set.of(), (float) pos[3], (float) pos[4], false);
+                }
             }
             TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis());
             java.util.Iterator<Map.Entry<UUID, PendingHomeTeleport>> homeIterator = HOME_TELEPORTS.entrySet().iterator();
@@ -956,7 +1024,11 @@ public final class KingModeServer implements ModInitializer {
                 double[] lockedAt = UNAUTHENTICATED.get(player.getUuid());
                 if (lockedAt != null) {
                     player.setVelocity(0.0, 0.0, 0.0);
-                    player.teleport(s.getWorld(player.getEntityWorld().getRegistryKey()), lockedAt[0], lockedAt[1], lockedAt[2], java.util.Set.of(), (float) lockedAt[3], (float) lockedAt[4], false);
+                    double ldx = player.getX() - lockedAt[0], ldy = player.getY() - lockedAt[1], ldz = player.getZ() - lockedAt[2];
+                    if (player.getEntityWorld() != s.getOverworld() || ldx * ldx + ldy * ldy + ldz * ldz > 0.25) {
+                        player.teleport(s.getOverworld(), lockedAt[0], lockedAt[1], lockedAt[2],
+                            java.util.Set.of(), (float) lockedAt[3], (float) lockedAt[4], false);
+                    }
                     continue;
                 }
                 double dx = player.getX() - pending.startX, dy = player.getY() - pending.startY, dz = player.getZ() - pending.startZ;
@@ -1026,9 +1098,7 @@ public final class KingModeServer implements ModInitializer {
                             player.sendMessage(Text.literal("§cKhông lưu được mật khẩu. Vui lòng thử lại."));
                             return 0;
                         }
-                        UNAUTHENTICATED.remove(player.getUuid());
-                        applyNightVision(player);
-                        updatePlayerScoreboard(player);
+                        completeAuthentication(player);
                         player.sendMessage(Text.literal("§aĐăng ký và đăng nhập thành công! Bạn đã được vào chơi."));
                         return 1;
                     }))));
@@ -1049,9 +1119,7 @@ public final class KingModeServer implements ModInitializer {
                         player.sendMessage(Text.literal("§cMật khẩu không đúng."));
                         return 0;
                     }
-                    UNAUTHENTICATED.remove(player.getUuid());
-                    applyNightVision(player);
-                    updatePlayerScoreboard(player);
+                    completeAuthentication(player);
                     player.sendMessage(Text.literal("§aĐăng nhập thành công! Bạn đã được vào chơi."));
                     return 1;
                 })));
