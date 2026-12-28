@@ -593,6 +593,7 @@ public final class KingModeServer implements ModInitializer {
         int startIndex = page * 9;
         int endIndex = Math.min(startIndex + 9, entries.size());
         List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
+        icons.set(0, menuIcon(Items.ARROW, "§e← Quay lại SHOP"));
         for (int i = startIndex; i < endIndex; i++) {
             Map.Entry<String, java.math.BigInteger> entry = entries.get(i);
             Identifier id = Identifier.tryParse(entry.getKey());
@@ -603,7 +604,8 @@ public final class KingModeServer implements ModInitializer {
         icons.set(22, menuIcon(Items.PAPER, "§fTrang §e" + (page + 1) + "§f/§e" + pageCount));
         if (page + 1 < pageCount) icons.set(26, menuIcon(Items.ARROW, "§aTrang sau →"));
         openMenu(player, "§6SHOP -> " + category, 3, icons, slot -> {
-            if (slot == 18 && page > 0) openShopCategory(player, category, page - 1);
+            if (slot == 0) openShopMenu(player);
+            else if (slot == 18 && page > 0) openShopCategory(player, category, page - 1);
             else if (slot == 26 && page + 1 < pageCount) openShopCategory(player, category, page + 1);
             else if (slot >= 9 && slot <= 17) {
                 int index = startIndex + slot - 9;
