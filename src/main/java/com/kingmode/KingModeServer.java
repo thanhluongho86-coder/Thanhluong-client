@@ -1341,8 +1341,7 @@ public final class KingModeServer implements ModInitializer {
             if (isInsideLoginProtection(world, pos)) return ActionResult.FAIL;
             ItemStack heldTool = serverPlayer.getStackInHand(hand);
             if (heldTool.isOf(Items.NETHERITE_PICKAXE)
-                    && heldTool.hasCustomName()
-                    && heldTool.getName().getString().contains("Cúp đào x3 khối")) {
+                    && heldTool.getCustomName().map(name -> name.getString().contains("Cúp đào x3 khối")).orElse(false)) {
                 net.minecraft.block.BlockState originState = world.getBlockState(pos);
                 if (!originState.isAir() && originState.getHardness(world, pos) >= 0
                         && world.getBlockEntity(pos) == null) {
