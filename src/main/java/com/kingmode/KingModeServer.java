@@ -368,7 +368,7 @@ public final class KingModeServer implements ModInitializer {
         while (icons.size() < 53) icons.add(ItemStack.EMPTY);
         icons.add(menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a[Tạo đơn mua]"));
         openMenu(player, "§6§lKINGMODE §8- §fORDER", 6, icons, slot -> {
-            if (slot == 53) openOrderItemPicker(player);
+            if (slot == 53) openOrderItemPicker(player, "", 0);
             else if (slot == 45) openMyOrdersMenu(player);
             else if (slot >= 0 && slot < Math.min(45, orders.size())) {
                 BuyOrder order = orders.get(slot);
@@ -395,31 +395,47 @@ public final class KingModeServer implements ModInitializer {
         });
     }
 
-    private static void openOrderItemPicker(ServerPlayerEntity player) {
-        List<Integer> inventorySlots = new ArrayList<>();
-        List<ItemStack> icons = new ArrayList<>();
-        for (int i = 0; i < player.getInventory().size(); i++) {
-            ItemStack stack = player.getInventory().getStack(i);
-            if (stack.isEmpty()) continue;
-            inventorySlots.add(i);
-            ItemStack icon = stack.copy();
-            icon.set(DataComponentTypes.CUSTOM_NAME, Text.literal("§eChọn " + Registries.ITEM.getId(stack.getItem())
-                + " §8| §fĐang có: " + stack.getCount()));
-            icons.add(icon);
+    private static void openOrderItemPicker(ServerPlayerEntity player, String query, int page) {
+        String search = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
+        List<Identifier> matches = Registries.ITEM.getIds().stream()
+            .filter(id -> {
+                Item item = Registries.ITEM.get(id);
+                if (item == Items.AIR) return false;
+                if (search.isEmpty()) return true;
+                String itemId = id.toString().toLowerCase(java.util.Locale.ROOT);
+                String itemName = item.getName().getString().toLowerCase(java.util.Locale.ROOT);
+                return itemId.contains(search) || itemName.contains(search);
+            })
+            .sorted(java.util.Comparator.comparing(Identifier::toString))
+            .toList();
+        int pageSize = 45;
+        int maxPage = Math.max(0, (matches.size() - 1) / pageSize);
+        int currentPage = Math.max(0, Math.min(page, maxPage));
+        int from = currentPage * pageSize;
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(54, ItemStack.EMPTY));
+        for (int i = from; i < Math.min(matches.size(), from + pageSize); i++) {
+            Identifier itemId = matches.get(i);
+            Item item = Registries.ITEM.get(itemId);
+            icons.set(i - from, menuIcon(item, "§e" + item.getName().getString() + " §8| §7" + itemId));
         }
-        if (icons.isEmpty()) {
-            player.sendMessage(Text.literal("§cBạn cần có vật phẩm trong túi để chọn loại hàng muốn mua."));
-            openOrderMenu(player);
-            return;
-        }
-        icons = new ArrayList<>(icons.subList(0, Math.min(53, icons.size())));
-        icons.add(menuIcon(Items.ARROW, "§7Quay lại"));
-        List<Integer> slots = new ArrayList<>(inventorySlots.subList(0, Math.min(53, inventorySlots.size())));
-        openMenu(player, "§6ORDER §8- §fCHỌN VẬT PHẨM", 6, icons, slot -> {
-            if (slot == 53) openOrderMenu(player);
-            else if (slot >= 0 && slot < slots.size()) {
-                ItemStack selected = player.getInventory().getStack(slots.get(slot));
-                if (!selected.isEmpty()) openOrderDraftMenu(player, Registries.ITEM.getId(selected.getItem()).toString(), 1, java.math.BigInteger.valueOf(1_000));
+        icons.set(45, menuIcon(Items.COMPASS, "§e[TÌM KIẾM] §fNhập tên hoặc ID vật phẩm"));
+        icons.set(47, menuIcon(Items.ARROW, "§7[TRANG TRƯỚC]"));
+        icons.set(49, menuIcon(Items.PAPER, "§bTrang §f" + (currentPage + 1) + "/" + (maxPage + 1) + " §8| §f" + matches.size() + " vật phẩm"));
+        icons.set(51, menuIcon(Items.ARROW, "§a[TRANG SAU]"));
+        icons.set(53, menuIcon(Items.BARRIER, "§c[QUAY LẠI ORDER]"));
+        String title = search.isEmpty() ? "§6ORDER §8- §fCHỌN VẬT PHẨM" : "§6ORDER §8- §fTÌM: " + (search.length() > 12 ? search.substring(0, 12) : search);
+        openMenu(player, title, 6, icons, slot -> {
+            if (slot < pageSize && from + slot < matches.size()) {
+                Identifier selectedId = matches.get(from + slot);
+                openOrderDraftMenu(player, selectedId.toString(), 1, java.math.BigInteger.valueOf(1_000));
+            } else if (slot == 45) {
+                player.sendMessage(Text.literal("§eNhập §f/order search <tên hoặc ID> §eđể tìm vật phẩm. Ví dụ: §f/order search golden_apple"));
+            } else if (slot == 47 && currentPage > 0) {
+                openOrderItemPicker(player, search, currentPage - 1);
+            } else if (slot == 51 && currentPage < maxPage) {
+                openOrderItemPicker(player, search, currentPage + 1);
+            } else if (slot == 53) {
+                openOrderMenu(player);
             }
         });
     }
@@ -764,6 +780,11 @@ public final class KingModeServer implements ModInitializer {
                         .executes(ctx -> { eventShopOpen = false; saveEventShopState(); ctx.getSource().sendFeedback(() -> Text.literal("§cĐã đóng shop event."), true); return 1; })))));
             dispatcher.register(CommandManager.literal("order")
                 .executes(ctx -> { openOrderMenu(ctx.getSource().getPlayerOrThrow()); return 1; })
+                .then(CommandManager.literal("search")
+                    .then(CommandManager.argument("query", StringArgumentType.greedyString()).executes(ctx -> {
+                        openOrderItemPicker(ctx.getSource().getPlayerOrThrow(), StringArgumentType.getString(ctx, "query"), 0);
+                        return 1;
+                    })))
                 .then(CommandManager.literal("create")
                     .then(CommandManager.argument("item_id", StringArgumentType.word())
                         .then(CommandManager.argument("quantity", LongArgumentType.longArg(1, 2304))
