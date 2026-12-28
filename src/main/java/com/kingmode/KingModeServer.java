@@ -91,6 +91,7 @@ public final class KingModeServer implements ModInitializer {
     private static final Map<UUID, Scoreboard> PLAYER_SCOREBOARDS = new ConcurrentHashMap<>();
     private static final Map<UUID, ScoreboardObjective> PLAYER_OBJECTIVES = new ConcurrentHashMap<>();
     private static final Map<UUID, double[]> UNAUTHENTICATED = new ConcurrentHashMap<>();
+    private static final Map<UUID, GameMode> LOGIN_ZONE_PREVIOUS_MODES = new ConcurrentHashMap<>();
     private static final String ADMIN_NAME = "MEO_NE208";
     private static long playtimeTickCounter = 0L;
     private static long autosaveTickCounter = 0L;
@@ -1208,6 +1209,7 @@ public final class KingModeServer implements ModInitializer {
                 save();
             }
             UNAUTHENTICATED.remove(playerId);
+            LOGIN_ZONE_PREVIOUS_MODES.remove(playerId);
             PLAYER_OBJECTIVES.remove(playerId);
             PLAYER_SCOREBOARDS.remove(playerId);
         });
@@ -1218,9 +1220,16 @@ public final class KingModeServer implements ModInitializer {
             for (ItemEntity dropped : overworld.getEntitiesByClass(ItemEntity.class, loginProtectionBox,
                     item -> isInsideLoginProtection(overworld, item.getBlockPos()))) dropped.discard();
             for (ServerPlayerEntity nearby : s.getPlayerManager().getPlayerList()) {
-                if (nearby.getEntityWorld() == overworld && isInsideLoginProtection(overworld, nearby.getBlockPos())
-                        && nearby.interactionManager.getGameMode() != GameMode.ADVENTURE) {
-                    nearby.changeGameMode(GameMode.ADVENTURE);
+                boolean inLoginZone = nearby.getEntityWorld() == overworld
+                    && isInsideLoginProtection(overworld, nearby.getBlockPos());
+                if (!UNAUTHENTICATED.containsKey(nearby.getUuid())) {
+                    if (inLoginZone) {
+                        LOGIN_ZONE_PREVIOUS_MODES.putIfAbsent(nearby.getUuid(), nearby.interactionManager.getGameMode());
+                        if (nearby.interactionManager.getGameMode() != GameMode.ADVENTURE) nearby.changeGameMode(GameMode.ADVENTURE);
+                    } else {
+                        GameMode previousMode = LOGIN_ZONE_PREVIOUS_MODES.remove(nearby.getUuid());
+                        if (previousMode != null && nearby.interactionManager.getGameMode() == GameMode.ADVENTURE) nearby.changeGameMode(previousMode);
+                    }
                 }
             }
             for (Map.Entry<UUID, double[]> entry : UNAUTHENTICATED.entrySet()) {
