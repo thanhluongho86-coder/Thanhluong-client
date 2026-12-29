@@ -12,6 +12,7 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.BlockHitResult;
@@ -60,6 +61,9 @@ import net.minecraft.util.math.Box;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.projectile.ProjectileEntity;
 import net.minecraft.entity.TntEntity;
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.SpawnReason;
+import net.minecraft.entity.passive.VillagerEntity;
 import net.minecraft.world.Heightmap;
 import net.minecraft.block.Blocks;
 import net.minecraft.sound.SoundEvents;
@@ -92,6 +96,7 @@ public final class KingModeServer implements ModInitializer {
     private static final Map<UUID, TeleportRequest> TPA_REQUESTS = new ConcurrentHashMap<>();
     private static final Map<UUID, PendingHomeTeleport> HOME_TELEPORTS = new ConcurrentHashMap<>();
     private static final Map<UUID, PendingRtp> PENDING_RTPS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> PENDING_LOBBY = new ConcurrentHashMap<>();
     private static final List<AuctionListing> AUCTION_LISTINGS = new ArrayList<>();
     private static final List<BuyOrder> BUY_ORDERS = new ArrayList<>();
     private static final Map<String, java.math.BigInteger> SELL_PRICES = new ConcurrentHashMap<>();
@@ -108,7 +113,9 @@ public final class KingModeServer implements ModInitializer {
     private static long cageTickCounter = 0L;
     private static final SecureRandom CAGE_RANDOM = new SecureRandom();
     private static final int LOGIN_CENTER_X = 260, LOGIN_CENTER_Y = 200, LOGIN_CENTER_Z = 260;
+    private static final int LOBBY_CENTER_X = 360, LOBBY_CENTER_Y = 200, LOBBY_CENTER_Z = 260;
     private static final double LOGIN_PROTECTION_RADIUS = 50.0;
+    private static final double LOBBY_PROTECTION_RADIUS = 28.0;
 
     private static final class TeleportRequest {
         final UUID requester;
@@ -283,6 +290,14 @@ public final class KingModeServer implements ModInitializer {
     }
 
     private static String cageKey(String dimension, BlockPos pos) { return dimension + ":" + pos.asLong(); }
+    private static boolean isInsideLobbyProtection(World world, BlockPos pos) {
+        if (world.getRegistryKey() != World.OVERWORLD) return false;
+        double dx = pos.getX() + 0.5 - (LOBBY_CENTER_X + 0.5);
+        double dy = pos.getY() - LOBBY_CENTER_Y;
+        double dz = pos.getZ() + 0.5 - (LOBBY_CENTER_Z + 0.5);
+        return dx * dx + dy * dy + dz * dz <= LOBBY_PROTECTION_RADIUS * LOBBY_PROTECTION_RADIUS;
+    }
+
     private static boolean isInsideLoginProtection(World world, BlockPos pos) {
         if (world.getRegistryKey() != World.OVERWORLD) return false;
         double dx = pos.getX() + 0.5 - (LOGIN_CENTER_X + 0.5);
@@ -1301,6 +1316,70 @@ public final class KingModeServer implements ModInitializer {
         return new double[] {x + 4.5, y, z + 4.5, 0.0, 0.0};
     }
 
+    private static void teleportToSmp(ServerPlayerEntity player) {
+        Account data = account(player);
+        ServerWorld destination = server.getOverworld();
+        if (data.lastSmpDimension != null && !data.lastSmpDimension.isBlank()) {
+            Identifier id = Identifier.tryParse(data.lastSmpDimension);
+            if (id != null) {
+                ServerWorld savedWorld = server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id));
+                if (savedWorld != null) destination = savedWorld;
+            }
+        }
+        double[] pos = data.lastSmpPosition;
+        if (pos == null || pos.length < 5) {
+            int x = CAGE_RANDOM.nextInt(20_001) - 10_000;
+            int z = CAGE_RANDOM.nextInt(20_001) - 10_000;
+            int y = destination.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z) + 1;
+            pos = new double[]{x + 0.5, y, z + 0.5, player.getYaw(), player.getPitch()};
+            data.lastSmpPosition = pos;
+            data.lastSmpDimension = destination.getRegistryKey().getValue().toString();
+            save();
+        }
+        player.teleport(destination, pos[0], pos[1], pos[2], java.util.Set.of(), (float) pos[3], (float) pos[4], false);
+        player.changeGameMode(GameMode.SURVIVAL);
+        player.sendMessage(Text.literal("§aĐã vào thế giới SMP."));
+    }
+
+    private static void buildLobby(ServerWorld world) {
+        int y = LOBBY_CENTER_Y - 1;
+        for (int x = LOBBY_CENTER_X - 15; x <= LOBBY_CENTER_X + 15; x++) {
+            for (int z = LOBBY_CENTER_Z - 15; z <= LOBBY_CENTER_Z + 15; z++) {
+                world.setBlockState(new BlockPos(x, y, z), Blocks.STONE_BRICKS.getDefaultState());
+                if (Math.abs(x - LOBBY_CENTER_X) == 15 || Math.abs(z - LOBBY_CENTER_Z) == 15) {
+                    world.setBlockState(new BlockPos(x, y + 1, z), Blocks.POLISHED_ANDESITE.getDefaultState());
+                }
+            }
+        }
+        for (int[] offset : new int[][]{{-12,-12},{-12,12},{12,-12},{12,12}}) {
+            int x = LOBBY_CENTER_X + offset[0], z = LOBBY_CENTER_Z + offset[1];
+            world.setBlockState(new BlockPos(x, y + 1, z), Blocks.QUARTZ_PILLAR.getDefaultState());
+            world.setBlockState(new BlockPos(x, y + 2, z), Blocks.QUARTZ_PILLAR.getDefaultState());
+            world.setBlockState(new BlockPos(x, y + 3, z), Blocks.SEA_LANTERN.getDefaultState());
+            world.setBlockState(new BlockPos(x, y + 4, z), Blocks.QUARTZ_PILLAR.getDefaultState());
+        }
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+            world.setBlockState(new BlockPos(LOBBY_CENTER_X + dx, y + 1, LOBBY_CENTER_Z + dz), Blocks.SMOOTH_QUARTZ.getDefaultState());
+        }
+        world.setBlockState(new BlockPos(LOBBY_CENTER_X, y + 1, LOBBY_CENTER_Z), Blocks.BEACON.getDefaultState());
+        boolean npcExists = !world.getEntitiesByClass(VillagerEntity.class,
+            new Box(LOBBY_CENTER_X - 5, LOBBY_CENTER_Y - 2, LOBBY_CENTER_Z - 5,
+                    LOBBY_CENTER_X + 5, LOBBY_CENTER_Y + 5, LOBBY_CENTER_Z + 5),
+            v -> v.getCustomName() != null && v.getCustomName().getString().contains("NPC SMP")).isEmpty();
+        if (!npcExists) {
+            VillagerEntity npc = EntityType.VILLAGER.create(world, SpawnReason.COMMAND);
+            if (npc != null) {
+                npc.refreshPositionAndAngles(LOBBY_CENTER_X + 2.5, LOBBY_CENTER_Y, LOBBY_CENTER_Z + 0.5, 180.0F, 0.0F);
+                npc.setCustomName(Text.literal("§e§lNPC SMP §7(click để vào)"));
+                npc.setCustomNameVisible(true);
+                npc.setInvulnerable(true);
+                npc.setAiDisabled(true);
+                npc.setPersistent();
+                world.spawnEntity(npc);
+            }
+        }
+    }
+
     private static void completeAuthentication(ServerPlayerEntity player) {
         UNAUTHENTICATED.remove(player.getUuid());
         Account data = account(player);
@@ -1322,8 +1401,9 @@ public final class KingModeServer implements ModInitializer {
             data.lastSmpPosition = pos;
             data.lastSmpDimension = destination.getRegistryKey().getValue().toString();
         }
-        player.teleport(destination, pos[0], pos[1], pos[2], java.util.Set.of(), (float) pos[3], (float) pos[4], false);
-        player.changeGameMode(GameMode.SURVIVAL);
+        player.teleport(server.getOverworld(), LOBBY_CENTER_X + 0.5, LOBBY_CENTER_Y, LOBBY_CENTER_Z + 0.5,
+            java.util.Set.of(), 180.0F, 0.0F, false);
+        player.changeGameMode(GameMode.ADVENTURE);
         applyNightVision(player);
         updatePlayerScoreboard(player);
         save();
@@ -1467,10 +1547,26 @@ public final class KingModeServer implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
+            if (world.isClient() || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
+            if (entity instanceof VillagerEntity villager && villager.getCustomName() != null
+                    && villager.getCustomName().getString().contains("NPC SMP")) {
+                if (UNAUTHENTICATED.containsKey(serverPlayer.getUuid())) return ActionResult.FAIL;
+                teleportToSmp(serverPlayer);
+                return ActionResult.SUCCESS;
+            }
+            return ActionResult.PASS;
+        });
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
+            if (entity instanceof ServerPlayerEntity victim && isInsideLobbyProtection(victim.getEntityWorld(), victim.getBlockPos())) return false;
+            if (source.getAttacker() instanceof ServerPlayerEntity attacker
+                    && isInsideLobbyProtection(attacker.getEntityWorld(), attacker.getBlockPos())) return false;
+            return true;
+        });
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
             if (world.isClient() || hand != Hand.MAIN_HAND || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
             BlockPos clickedPos = hit.getBlockPos();
-            if (isInsideLoginProtection(world, clickedPos)) return ActionResult.FAIL;
+            if (isInsideLoginProtection(world, clickedPos) || isInsideLobbyProtection(world, clickedPos)) return ActionResult.FAIL;
             CageRecord existingCage = CAGES.get(cageKey(world.getRegistryKey().getValue().toString(), clickedPos));
             if (existingCage != null) {
                 openCageContents(serverPlayer, world, clickedPos, existingCage);
@@ -1497,7 +1593,7 @@ public final class KingModeServer implements ModInitializer {
         });
         AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
             if (world.isClient() || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
-            if (isInsideLoginProtection(world, pos)) return ActionResult.FAIL;
+            if (isInsideLoginProtection(world, pos) || isInsideLobbyProtection(world, pos)) return ActionResult.FAIL;
             ItemStack heldTool = serverPlayer.getStackInHand(hand);
             if (isKingModeAxe(heldTool, "Rìu bán nhanh")) {
                 net.minecraft.block.BlockState clicked = world.getBlockState(pos);
@@ -1544,7 +1640,7 @@ public final class KingModeServer implements ModInitializer {
             serverPlayer.sendMessage(Text.literal("§aĐã thu hồi lồng " + record.type + "."));
             return ActionResult.SUCCESS;
         });
-        ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); loadMarket(); loadCages(); seedDefaultShopPrices(); });
+        ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); loadMarket(); loadCages(); seedDefaultShopPrices(); buildLobby(s.getOverworld()); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveEventShop(); saveMarket(); saveCages(); TPA_REQUESTS.clear(); UNAUTHENTICATED.clear(); });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> s.execute(() -> {
             ServerPlayerEntity player = handler.getPlayer();
@@ -1568,12 +1664,13 @@ public final class KingModeServer implements ModInitializer {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, s) -> {
             ServerPlayerEntity player = handler.getPlayer();
             UUID playerId = player.getUuid();
-            if (!UNAUTHENTICATED.containsKey(playerId)) {
+            if (!UNAUTHENTICATED.containsKey(playerId) && !isInsideLobbyProtection(player.getEntityWorld(), player.getBlockPos())) {
                 Account data = account(player);
                 data.lastSmpPosition = new double[]{player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch()};
                 data.lastSmpDimension = player.getEntityWorld().getRegistryKey().getValue().toString();
                 save();
             }
+            PENDING_LOBBY.remove(playerId);
             UNAUTHENTICATED.remove(playerId);
             LOGIN_ZONE_PREVIOUS_MODES.remove(playerId);
             PLAYER_OBJECTIVES.remove(playerId);
@@ -1583,12 +1680,20 @@ public final class KingModeServer implements ModInitializer {
             ServerWorld overworld = s.getOverworld();
             Box loginProtectionBox = new Box(LOGIN_CENTER_X - 50, LOGIN_CENTER_Y - 50, LOGIN_CENTER_Z - 50,
                 LOGIN_CENTER_X + 51, LOGIN_CENTER_Y + 51, LOGIN_CENTER_Z + 51);
+            Box lobbyProtectionBox = new Box(LOBBY_CENTER_X - 29, LOBBY_CENTER_Y - 29, LOBBY_CENTER_Z - 29,
+                LOBBY_CENTER_X + 30, LOBBY_CENTER_Y + 30, LOBBY_CENTER_Z + 30);
             for (ItemEntity dropped : overworld.getEntitiesByClass(ItemEntity.class, loginProtectionBox,
                     item -> isInsideLoginProtection(overworld, item.getBlockPos()))) dropped.discard();
             for (ProjectileEntity projectile : overworld.getEntitiesByClass(ProjectileEntity.class, loginProtectionBox,
                     entity -> isInsideLoginProtection(overworld, entity.getBlockPos()))) projectile.discard();
             for (TntEntity primedTnt : overworld.getEntitiesByClass(TntEntity.class, loginProtectionBox,
                     entity -> isInsideLoginProtection(overworld, entity.getBlockPos()))) primedTnt.discard();
+            for (ProjectileEntity projectile : overworld.getEntitiesByClass(ProjectileEntity.class, lobbyProtectionBox,
+                    entity -> isInsideLobbyProtection(overworld, entity.getBlockPos()))) projectile.discard();
+            for (TntEntity primedTnt : overworld.getEntitiesByClass(TntEntity.class, lobbyProtectionBox,
+                    entity -> isInsideLobbyProtection(overworld, entity.getBlockPos()))) primedTnt.discard();
+            for (ItemEntity dropped : overworld.getEntitiesByClass(ItemEntity.class, lobbyProtectionBox,
+                    item -> isInsideLobbyProtection(overworld, item.getBlockPos()))) dropped.age = 0;
             for (ServerPlayerEntity nearby : s.getPlayerManager().getPlayerList()) {
                 boolean inLoginZone = nearby.getEntityWorld() == overworld
                     && isInsideLoginProtection(overworld, nearby.getBlockPos());
@@ -1624,6 +1729,34 @@ public final class KingModeServer implements ModInitializer {
                         }
                 cageTickCounter = 0L;
                 tickCages(s);
+            }
+            java.util.Iterator<Map.Entry<UUID, Integer>> lobbyIterator = PENDING_LOBBY.entrySet().iterator();
+            while (lobbyIterator.hasNext()) {
+                Map.Entry<UUID, Integer> entry = lobbyIterator.next();
+                ServerPlayerEntity p = s.getPlayerManager().getPlayer(entry.getKey());
+                if (p == null) { lobbyIterator.remove(); continue; }
+                int left = entry.getValue() - 1;
+                if (left <= 0) {
+                    lobbyIterator.remove();
+                    p.teleport(overworld, LOBBY_CENTER_X + 0.5, LOBBY_CENTER_Y, LOBBY_CENTER_Z + 0.5,
+                        java.util.Set.of(), 180.0F, 0.0F, false);
+                    p.changeGameMode(GameMode.ADVENTURE);
+                    p.sendMessage(Text.literal("§aĐã trở về sảnh."));
+                } else {
+                    entry.setValue(left);
+                    if (left % 20 == 0) p.sendMessage(Text.literal("§eVề sảnh sau §c" + (left / 20) + "§e giây..."));
+                }
+            }
+            if (s.getTicks() % 20 == 0) {
+                for (int x = LOBBY_CENTER_X - 28; x <= LOBBY_CENTER_X + 28; x++)
+                    for (int y = LOBBY_CENTER_Y - 8; y <= LOBBY_CENTER_Y + 12; y++)
+                        for (int z = LOBBY_CENTER_Z - 28; z <= LOBBY_CENTER_Z + 28; z++) {
+                            BlockPos fluidPos = new BlockPos(x, y, z);
+                            if (isInsideLobbyProtection(overworld, fluidPos)
+                                    && !overworld.getFluidState(fluidPos).isEmpty()) {
+                                overworld.setBlockState(fluidPos, Blocks.AIR.getDefaultState());
+                            }
+                        }
             }
             TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis());
             java.util.Iterator<Map.Entry<UUID, PendingRtp>> rtpIterator = PENDING_RTPS.entrySet().iterator();
@@ -1739,6 +1872,18 @@ public final class KingModeServer implements ModInitializer {
             save();
         });
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+            dispatcher.register(guardedLiteral("lobby").executes(ctx -> {
+                ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
+                PENDING_LOBBY.put(player.getUuid(), 100);
+                player.sendMessage(Text.literal("§eĐang trở về sảnh sau 5 giây. Đừng di chuyển quá xa."));
+                return 1;
+            }));
+            dispatcher.register(guardedLiteral("smp").executes(ctx -> {
+                ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
+                PENDING_LOBBY.remove(player.getUuid());
+                teleportToSmp(player);
+                return 1;
+            }));
             dispatcher.register(CommandManager.literal("dk")
                 .then(CommandManager.argument("password", StringArgumentType.word())
                     .then(CommandManager.argument("confirm", StringArgumentType.word()).executes(ctx -> {
