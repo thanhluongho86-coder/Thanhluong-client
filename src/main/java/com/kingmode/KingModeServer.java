@@ -551,7 +551,7 @@ public final class KingModeServer implements ModInitializer {
             + format(unitPrice.multiply(java.math.BigInteger.valueOf(amount)))));
         icons.set(15, menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a+1"));
         boolean enderPearl = item == Items.ENDER_PEARL;
-        icons.set(17, menuIcon(Items.EMERALD_BLOCK, enderPearl ? "§a+15" : "§a+65"));
+        icons.set(17, menuIcon(Items.EMERALD_BLOCK, enderPearl ? "§a+15" : "§a+63"));
         icons.set(22, menuIcon(Items.LIME_CONCRETE, "§aXÁC NHẬN MUA"));
         icons.set(18, menuIcon(Items.BARRIER, "§cHỦY"));
         openMenu(player, title + " §8- §fXÁC NHẬN", 3, icons, slot -> {
@@ -559,7 +559,7 @@ public final class KingModeServer implements ModInitializer {
                 case 9 -> amount - 64;
                 case 11 -> amount - 1;
                 case 15 -> amount + 1;
-                case 17 -> amount + (enderPearl ? 15 : 65);
+                case 17 -> amount + (enderPearl ? 15 : 63);
                 default -> amount;
             };
             if (slot == 18) {
@@ -596,18 +596,33 @@ public final class KingModeServer implements ModInitializer {
     }
 
     private static void openShopCategory(ServerPlayerEntity player, String category, int requestedPage) {
-        List<Map.Entry<String, java.math.BigInteger>> entries = new ArrayList<>(SHOP_PRICES.entrySet().stream()
-            .filter(entry -> shopCategory(entry.getKey()).equals(category))
-            .sorted(Map.Entry.comparingByKey()).toList());
-        // Giữ đúng vị trí hai món được yêu cầu đổi chỗ trong GEAR, kể cả khi danh sách được sắp xếp.
+        List<Map.Entry<String, java.math.BigInteger>> entries;
         if ("GEAR".equals(category)) {
-            int magmaIndex = -1, totemIndex = -1;
-            for (int i = 0; i < entries.size(); i++) {
-                String id = entries.get(i).getKey();
-                if (id.equals("minecraft:magma_cream")) magmaIndex = i;
-                else if (id.equals("minecraft:totem_of_undying")) totemIndex = i;
+            // Thứ tự GEAR theo ảnh mẫu: 9 vật phẩm trên cùng một hàng.
+            String[] gearOrder = {
+                "minecraft:obsidian",
+                "minecraft:nether_star",
+                "minecraft:ender_chest",
+                "minecraft:glowstone",
+                "minecraft:totem_of_undying",
+                "minecraft:ender_pearl",
+                "minecraft:golden_apple",
+                "minecraft:experience_bottle",
+                "minecraft:fishing_rod"
+            };
+            if (!SHOP_PRICES.containsKey("minecraft:fishing_rod")) {
+                SHOP_PRICES.put("minecraft:fishing_rod", java.math.BigInteger.valueOf(2_500));
+                saveMarket();
             }
-            if (magmaIndex >= 0 && totemIndex >= 0) Collections.swap(entries, magmaIndex, totemIndex);
+            entries = new ArrayList<>();
+            for (String id : gearOrder) {
+                java.math.BigInteger price = SHOP_PRICES.get(id);
+                if (price != null) entries.add(new java.util.AbstractMap.SimpleImmutableEntry<>(id, price));
+            }
+        } else {
+            entries = new ArrayList<>(SHOP_PRICES.entrySet().stream()
+                .filter(entry -> shopCategory(entry.getKey()).equals(category))
+                .sorted(Map.Entry.comparingByKey()).toList());
         }
         int pageCount = Math.max(1, (entries.size() + 8) / 9);
         int page = Math.max(0, Math.min(requestedPage, pageCount - 1));
@@ -2631,7 +2646,7 @@ public final class KingModeServer implements ModInitializer {
     private static String shopCategory(String id) {
         String key = id.toLowerCase(java.util.Locale.ROOT);
         if (key.contains("end_crystal") || key.endsWith(":ender_eye") || key.endsWith(":magma_cream") || key.endsWith(":obsidian") || key.endsWith(":totem_of_undying")) return "GEAR";
-        if (key.endsWith(":ender_pearl")) return "END";
+        if (key.endsWith(":ender_pearl") || key.endsWith(":golden_apple") || key.endsWith(":experience_bottle") || key.endsWith(":fishing_rod") || key.endsWith(":ender_chest")) return "GEAR";
         if (key.contains("shard")) return "SHARD";
         if (key.contains("nether") || key.contains("blaze") || key.contains("quartz") || key.contains("ancient_debris") || key.contains("crimson") || key.contains("warped") || key.contains("ghast")) return "NETHER";
         if (key.contains("end") || key.contains("ender") || key.contains("shulker") || key.contains("chorus") || key.contains("dragon")) return "END";
