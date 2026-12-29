@@ -179,6 +179,7 @@ public final class KingModeServer implements ModInitializer {
         long shardStillSeconds = 0L;
         int purchasedBeds = 0;
         String team = "None";
+        String lastKnownName = "";
         String invitedTeam = "";
         Map<String, double[]> homes = new ConcurrentHashMap<>();
         String lastMessageFrom = "";
@@ -379,7 +380,6 @@ public final class KingModeServer implements ModInitializer {
         icons.set(17, menuIcon(Items.NETHERITE_PICKAXE, "§bCúp Netherite đào x3 khối §8- §e3.500 SHARD"));
         icons.set(18, menuIcon(Items.NETHERITE_AXE, "§6Rìu chặt cây §8- §e3.500 SHARD"));
         icons.set(19, menuIcon(Items.NETHERITE_AXE, "§eRìu bán nhanh đồ trong rương §8- §e3.500 SHARD"));
-        icons.set(20, menuIcon(Items.TOTEM_OF_UNDYING, "§eTotem bất tử §8- §e3.500 SHARD"));
         openMenu(player, "§6SHOP §8- §dSHARD", 3, icons, slot -> {
             if (slot == 4) openOrderTextInput(player, "SHOP SHARD", "Số giường (1-6)", raw -> {
                 try { buyShardBeds(player, Integer.parseInt(raw)); }
@@ -409,7 +409,6 @@ public final class KingModeServer implements ModInitializer {
             case 17 -> { gear = new ItemStack(Items.NETHERITE_PICKAXE); price = 3500; }
             case 18 -> { gear = new ItemStack(Items.NETHERITE_AXE); price = 3500; }
             case 19 -> { gear = new ItemStack(Items.NETHERITE_AXE); price = 3500; }
-            case 20 -> { gear = new ItemStack(Items.TOTEM_OF_UNDYING); price = 3500; }
             default -> { return 0; }
         }
         if (account(player).shards < price) { player.sendMessage(Text.literal("§cKhông đủ SHARD. Cần " + price + " SHARD.")); return 0; }
@@ -548,7 +547,8 @@ public final class KingModeServer implements ModInitializer {
         icons.set(13, menuIcon(item, "§eSố lượng: §f" + amount + " §8| §aTổng: "
             + format(unitPrice.multiply(java.math.BigInteger.valueOf(amount)))));
         icons.set(15, menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a+1"));
-        icons.set(17, menuIcon(Items.EMERALD_BLOCK, "§a+64"));
+        boolean enderEye = item == Items.ENDER_EYE;
+        icons.set(17, menuIcon(Items.EMERALD_BLOCK, enderEye ? "§a+16" : "§a+64"));
         icons.set(22, menuIcon(Items.LIME_CONCRETE, "§aXÁC NHẬN MUA"));
         icons.set(18, menuIcon(Items.BARRIER, "§cHỦY"));
         openMenu(player, title + " §8- §fXÁC NHẬN", 3, icons, slot -> {
@@ -556,7 +556,7 @@ public final class KingModeServer implements ModInitializer {
                 case 9 -> amount - 64;
                 case 11 -> amount - 1;
                 case 15 -> amount + 1;
-                case 17 -> amount + 64;
+                case 17 -> amount + (enderEye ? 16 : 64);
                 default -> amount;
             };
             if (slot == 18) {
@@ -1339,7 +1339,9 @@ public final class KingModeServer implements ModInitializer {
     }
 
     private static Account account(ServerPlayerEntity player) {
-        return ACCOUNTS.computeIfAbsent(player.getUuid(), id -> new Account());
+        Account data = ACCOUNTS.computeIfAbsent(player.getUuid(), id -> new Account());
+        data.lastKnownName = player.getName().getString();
+        return data;
     }
 
 
@@ -1554,7 +1556,28 @@ public final class KingModeServer implements ModInitializer {
                 Map.Entry<UUID, PendingRtp> e = rtpIterator.next(); ServerPlayerEntity p = s.getPlayerManager().getPlayer(e.getKey()); PendingRtp pending=e.getValue();
                 if (p==null) { rtpIterator.remove(); continue; }
                 if (p.squaredDistanceTo(pending.x,pending.y,pending.z)>0.04 || !p.isOnGround() || p.getEntityWorld()!=s.getOverworld()) { rtpIterator.remove(); p.sendMessage(Text.literal("§cRTP đã hủy vì bạn di chuyển hoặc rời mặt đất.")); continue; }
-                if (--pending.ticks<=0) { rtpIterator.remove(); ServerWorld w=s.getOverworld(); java.util.concurrent.ThreadLocalRandom random=java.util.concurrent.ThreadLocalRandom.current(); int x=random.nextInt(-29_999_984,29_999_985), z=random.nextInt(-29_999_984,29_999_985); int y=w.getTopY(Heightmap.Type.MOTION_BLOCKING,x,z); p.teleport(w,x+0.5,y,z+0.5,java.util.Set.of(),p.getYaw(),p.getPitch(),false); p.sendMessage(Text.literal("§aRTP hoàn tất!")); }
+                if (--pending.ticks<=0) {
+                    rtpIterator.remove();
+                    ServerWorld w=s.getOverworld();
+                    java.util.concurrent.ThreadLocalRandom random=java.util.concurrent.ThreadLocalRandom.current();
+                    boolean teleported = false;
+                    for (int attempt = 0; attempt < 100; attempt++) {
+                        int x=random.nextInt(-29_999_984,29_999_985), z=random.nextInt(-29_999_984,29_999_985);
+                        int y=w.getTopY(Heightmap.Type.MOTION_BLOCKING,x,z);
+                        BlockPos feet = new BlockPos(x, y, z);
+                        BlockPos head = feet.up();
+                        BlockPos ground = feet.down();
+                        if (w.getBlockState(feet).isAir() && w.getBlockState(head).isAir()
+                                && w.getFluidState(feet).isEmpty() && w.getFluidState(head).isEmpty()
+                                && !w.getBlockState(ground).isAir() && w.getFluidState(ground).isEmpty()) {
+                            p.teleport(w,x+0.5,y,z+0.5,java.util.Set.of(),p.getYaw(),p.getPitch(),false);
+                            p.sendMessage(Text.literal("§aRTP hoàn tất! Bạn đã được đưa lên mặt đất."));
+                            teleported = true;
+                            break;
+                        }
+                    }
+                    if (!teleported) p.sendMessage(Text.literal("§cKhông tìm được vị trí mặt đất an toàn. Hãy thử /rtp lại."));
+                }
                 else if (pending.ticks%20==0) p.sendMessage(Text.literal("§eRTP sau "+(pending.ticks/20)+" giây..."));
             }
             java.util.Iterator<Map.Entry<UUID, PendingHomeTeleport>> homeIterator = HOME_TELEPORTS.entrySet().iterator();
@@ -1756,6 +1779,21 @@ public final class KingModeServer implements ModInitializer {
                             target.sendMessage(Text.literal("§6Bạn nhận được " + amount + " KEY từ Admin."));
                             return 1;
                         })))));
+            dispatcher.register(guardedLiteral("bal").executes(ctx -> {
+                ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                List<Map.Entry<UUID, Account>> ranking = ACCOUNTS.entrySet().stream()
+                    .sorted((left, right) -> right.getValue().money.compareTo(left.getValue().money))
+                    .limit(10).toList();
+                p.sendMessage(Text.literal("§6§lKINGMODE §8» §eTOP 10 NGƯỜI GIÀU NHẤT"));
+                if (ranking.isEmpty()) p.sendMessage(Text.literal("§7Chưa có dữ liệu tiền."));
+                for (int i = 0; i < ranking.size(); i++) {
+                    Map.Entry<UUID, Account> entry = ranking.get(i);
+                    String name = entry.getValue().lastKnownName;
+                    if (name == null || name.isBlank()) name = entry.getKey().toString().substring(0, 8);
+                    p.sendMessage(Text.literal("§e#" + (i + 1) + " §f" + name + " §8» §a" + format(entry.getValue().money)));
+                }
+                return 1;
+            }));
             dispatcher.register(guardedLiteral("balance").executes(ctx -> {
                 ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                 p.sendMessage(Text.literal("§6KingMode §8» §eSố dư: §a" + format(account(p).money) + ""));
@@ -2452,11 +2490,10 @@ public final class KingModeServer implements ModInitializer {
             Map.entry("minecraft:ender_chest", java.math.BigInteger.valueOf(25_000)),
             Map.entry("minecraft:shulker_box", java.math.BigInteger.valueOf(15_000)),
             Map.entry("minecraft:experience_bottle", java.math.BigInteger.valueOf(5_000)),
-            Map.entry("minecraft:arrow", java.math.BigInteger.valueOf(500)),
             // NETHER
             Map.entry("minecraft:blaze_rod", java.math.BigInteger.valueOf(7_000)),
             Map.entry("minecraft:nether_wart", java.math.BigInteger.valueOf(2_000)),
-            Map.entry("minecraft:magma_cream", java.math.BigInteger.valueOf(5_000)),
+            Map.entry("minecraft:ender_eye", java.math.BigInteger.valueOf(2_500)),
             Map.entry("minecraft:fire_charge", java.math.BigInteger.valueOf(3_000)),
             Map.entry("minecraft:ghast_tear", java.math.BigInteger.valueOf(30_000)),
             Map.entry("minecraft:quartz", java.math.BigInteger.valueOf(2_000)),
@@ -2465,6 +2502,9 @@ public final class KingModeServer implements ModInitializer {
             Map.entry("minecraft:respawn_anchor", java.math.BigInteger.valueOf(40_000))
         );
         boolean changed = false;
+        if (SHOP_PRICES.remove("minecraft:arrow") != null) changed = true;
+        if (SHOP_PRICES.remove("minecraft:magma_cream") != null) changed = true;
+        if (!SHOP_PRICES.containsKey("minecraft:ender_eye")) { SHOP_PRICES.put("minecraft:ender_eye", java.math.BigInteger.valueOf(2_500)); changed = true; }
         // Chỉ hạ các giá trị cũ mặc định; không ghi đè giá do chủ shop tự chỉnh.
         Map<String, java.math.BigInteger> previousPrices = Map.ofEntries(
             Map.entry("minecraft:obsidian", java.math.BigInteger.valueOf(10_000)),
@@ -2474,10 +2514,8 @@ public final class KingModeServer implements ModInitializer {
             Map.entry("minecraft:totem_of_undying", java.math.BigInteger.valueOf(30_000)),
             Map.entry("minecraft:ender_pearl", java.math.BigInteger.valueOf(5_000)),
             Map.entry("minecraft:experience_bottle", java.math.BigInteger.valueOf(5_000)),
-            Map.entry("minecraft:arrow", java.math.BigInteger.valueOf(5_000)),
             Map.entry("minecraft:blaze_rod", java.math.BigInteger.valueOf(10_000)),
             Map.entry("minecraft:nether_wart", java.math.BigInteger.valueOf(5_000)),
-            Map.entry("minecraft:magma_cream", java.math.BigInteger.valueOf(8_000)),
             Map.entry("minecraft:fire_charge", java.math.BigInteger.valueOf(5_000)),
             Map.entry("minecraft:ghast_tear", java.math.BigInteger.valueOf(30_000)),
             Map.entry("minecraft:quartz", java.math.BigInteger.valueOf(5_000)),
@@ -2496,7 +2534,7 @@ public final class KingModeServer implements ModInitializer {
             Map.entry("minecraft:arrow", java.math.BigInteger.valueOf(500)),
             Map.entry("minecraft:blaze_rod", java.math.BigInteger.valueOf(7_000)),
             Map.entry("minecraft:nether_wart", java.math.BigInteger.valueOf(2_000)),
-            Map.entry("minecraft:magma_cream", java.math.BigInteger.valueOf(5_000)),
+            Map.entry("minecraft:ender_eye", java.math.BigInteger.valueOf(2_500)),
             Map.entry("minecraft:fire_charge", java.math.BigInteger.valueOf(3_000)),
             Map.entry("minecraft:ghast_tear", java.math.BigInteger.valueOf(30_000)),
             Map.entry("minecraft:quartz", java.math.BigInteger.valueOf(2_000)),
