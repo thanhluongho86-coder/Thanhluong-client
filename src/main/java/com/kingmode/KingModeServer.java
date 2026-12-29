@@ -64,6 +64,8 @@ import net.minecraft.entity.TntEntity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.passive.VillagerEntity;
+import net.minecraft.entity.mob.CreeperEntity;
+import net.minecraft.entity.decoration.EndCrystalEntity;
 import net.minecraft.world.Heightmap;
 import net.minecraft.block.Blocks;
 import net.minecraft.sound.SoundEvents;
@@ -111,6 +113,7 @@ public final class KingModeServer implements ModInitializer {
     private static final Map<UUID, double[]> SHARD_LAST_POSITIONS = new ConcurrentHashMap<>();
     private static final Map<String, CageRecord> CAGES = new ConcurrentHashMap<>();
     private static long cageTickCounter = 0L;
+    private static long lobbyTickCounter = 0L;
     private static final SecureRandom CAGE_RANDOM = new SecureRandom();
     private static final int LOGIN_CENTER_X = 260, LOGIN_CENTER_Y = 200, LOGIN_CENTER_Z = 260;
     private static final int LOBBY_CENTER_X = 360, LOBBY_CENTER_Y = 200, LOBBY_CENTER_Z = 260;
@@ -1692,6 +1695,10 @@ public final class KingModeServer implements ModInitializer {
                     entity -> isInsideLobbyProtection(overworld, entity.getBlockPos()))) projectile.discard();
             for (TntEntity primedTnt : overworld.getEntitiesByClass(TntEntity.class, lobbyProtectionBox,
                     entity -> isInsideLobbyProtection(overworld, entity.getBlockPos()))) primedTnt.discard();
+            for (CreeperEntity creeper : overworld.getEntitiesByClass(CreeperEntity.class, lobbyProtectionBox,
+                    entity -> isInsideLobbyProtection(overworld, entity.getBlockPos()))) creeper.discard();
+            for (EndCrystalEntity crystal : overworld.getEntitiesByClass(EndCrystalEntity.class, lobbyProtectionBox,
+                    entity -> isInsideLobbyProtection(overworld, entity.getBlockPos()))) crystal.discard();
             for (ItemEntity dropped : overworld.getEntitiesByClass(ItemEntity.class, lobbyProtectionBox,
                     item -> isInsideLobbyProtection(overworld, item.getBlockPos()))) dropped.age = 0;
             for (ServerPlayerEntity nearby : s.getPlayerManager().getPlayerList()) {
@@ -1699,6 +1706,9 @@ public final class KingModeServer implements ModInitializer {
                     && isInsideLoginProtection(overworld, nearby.getBlockPos());
                 if (!UNAUTHENTICATED.containsKey(nearby.getUuid())) {
                     if (inLoginZone) {
+                        LOGIN_ZONE_PREVIOUS_MODES.putIfAbsent(nearby.getUuid(), nearby.interactionManager.getGameMode());
+                        if (nearby.interactionManager.getGameMode() != GameMode.ADVENTURE) nearby.changeGameMode(GameMode.ADVENTURE);
+                    } else if (isInsideLobbyProtection(nearby.getEntityWorld(), nearby.getBlockPos())) {
                         LOGIN_ZONE_PREVIOUS_MODES.putIfAbsent(nearby.getUuid(), nearby.interactionManager.getGameMode());
                         if (nearby.interactionManager.getGameMode() != GameMode.ADVENTURE) nearby.changeGameMode(GameMode.ADVENTURE);
                     } else {
@@ -1743,17 +1753,19 @@ public final class KingModeServer implements ModInitializer {
                     p.changeGameMode(GameMode.ADVENTURE);
                     p.sendMessage(Text.literal("§aĐã trở về sảnh."));
                 } else {
-                    entry.setValue(left);
+                    PENDING_LOBBY.put(entry.getKey(), left);
                     if (left % 20 == 0) p.sendMessage(Text.literal("§eVề sảnh sau §c" + (left / 20) + "§e giây..."));
                 }
             }
-            if (s.getTicks() % 20 == 0) {
+            if (++lobbyTickCounter >= 20L) {
+                lobbyTickCounter = 0L;
                 for (int x = LOBBY_CENTER_X - 28; x <= LOBBY_CENTER_X + 28; x++)
                     for (int y = LOBBY_CENTER_Y - 8; y <= LOBBY_CENTER_Y + 12; y++)
                         for (int z = LOBBY_CENTER_Z - 28; z <= LOBBY_CENTER_Z + 28; z++) {
                             BlockPos fluidPos = new BlockPos(x, y, z);
                             if (isInsideLobbyProtection(overworld, fluidPos)
-                                    && !overworld.getFluidState(fluidPos).isEmpty()) {
+                                    && (!overworld.getFluidState(fluidPos).isEmpty()
+                                        || overworld.getBlockState(fluidPos).isOf(Blocks.FIRE))) {
                                 overworld.setBlockState(fluidPos, Blocks.AIR.getDefaultState());
                             }
                         }
