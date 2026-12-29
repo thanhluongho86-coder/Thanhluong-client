@@ -53,6 +53,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.world.World;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Box;
@@ -543,22 +544,18 @@ public final class KingModeServer implements ModInitializer {
         List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
         for (int i=0;i<27;i++) icons.set(i, menuIcon(Items.GREEN_STAINED_GLASS_PANE, "§a "));
         icons.set(9, menuIcon(Items.REDSTONE, "§c-64"));
-        icons.set(10, menuIcon(Items.RED_STAINED_GLASS_PANE, "§c-1"));
-        icons.set(11, menuIcon(Items.REDSTONE, "§c-16"));
+        icons.set(11, menuIcon(Items.RED_STAINED_GLASS_PANE, "§c-1"));
         icons.set(13, menuIcon(item, "§eSố lượng: §f" + amount + " §8| §aTổng: "
-            + format(unitPrice.multiply(java.math.BigInteger.valueOf(amount))) + ""));
-        icons.set(15, menuIcon(Items.EMERALD, "§a+16"));
-        icons.set(16, menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a+1"));
+            + format(unitPrice.multiply(java.math.BigInteger.valueOf(amount)))));
+        icons.set(15, menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a+1"));
         icons.set(17, menuIcon(Items.EMERALD_BLOCK, "§a+64"));
         icons.set(22, menuIcon(Items.LIME_CONCRETE, "§aXÁC NHẬN MUA"));
         icons.set(18, menuIcon(Items.BARRIER, "§cHỦY"));
         openMenu(player, title + " §8- §fXÁC NHẬN", 3, icons, slot -> {
             int next = switch (slot) {
                 case 9 -> amount - 64;
-                case 10 -> amount - 1;
-                case 11 -> amount - 16;
-                case 15 -> amount + 16;
-                case 16 -> amount + 1;
+                case 11 -> amount - 1;
+                case 15 -> amount + 1;
                 case 17 -> amount + 64;
                 default -> amount;
             };
@@ -575,7 +572,7 @@ public final class KingModeServer implements ModInitializer {
                 } else {
                     runPlayerCommand(player, commandBase);
                 }
-            } else if (slot == 10 || slot == 11 || slot == 15 || slot == 16) {
+            } else if (slot == 9 || slot == 11 || slot == 15 || slot == 17) {
                 openPurchaseConfirm(player, title, item, commandBase, maxQuantity, unitPrice, next);
             }
         });
@@ -612,8 +609,9 @@ public final class KingModeServer implements ModInitializer {
                 int index = startIndex + slot - 9;
                 if (index < entries.size()) {
                     Map.Entry<String, java.math.BigInteger> entry = entries.get(index);
-                    buyShopItem(player, entry.getKey(), 1);
-                    openShopCategory(player, category, page);
+                    Item selectedItem = Registries.ITEM.get(Identifier.tryParse(entry.getKey()));
+                    openPurchaseConfirm(player, "§6SHOP", selectedItem, "shop buy " + entry.getKey(),
+                        2304, entry.getValue(), 1);
                 }
             }
         });
@@ -1344,6 +1342,63 @@ public final class KingModeServer implements ModInitializer {
         return ACCOUNTS.computeIfAbsent(player.getUuid(), id -> new Account());
     }
 
+
+    private static boolean isKingModeAxe(ItemStack stack, String marker) {
+        return stack != null && stack.isOf(Items.NETHERITE_AXE) && stack.getCustomName() != null
+            && stack.getCustomName().getString().contains(marker);
+    }
+
+    private static ActionResult handleQuickSellChest(ServerPlayerEntity player, World world, BlockPos pos) {
+        net.minecraft.block.entity.BlockEntity blockEntity = world.getBlockEntity(pos);
+        if (!(blockEntity instanceof Inventory inventory)) return ActionResult.PASS;
+        java.math.BigInteger total = java.math.BigInteger.ZERO;
+        int soldStacks = 0;
+        for (int i = 0; i < inventory.size(); i++) {
+            ItemStack stack = inventory.getStack(i);
+            if (stack.isEmpty()) continue;
+            java.math.BigInteger unit = getSellUnitPrice(stack);
+            if (unit != null && unit.signum() > 0) {
+                total = total.add(unit.multiply(java.math.BigInteger.valueOf(stack.getCount())));
+                soldStacks++;
+            }
+        }
+        if (soldStacks == 0) {
+            player.sendMessage(Text.literal("§eRương không có vật phẩm hợp lệ để bán."));
+            return ActionResult.SUCCESS;
+        }
+        for (int i = 0; i < inventory.size(); i++) inventory.setStack(i, ItemStack.EMPTY);
+        inventory.markDirty();
+        Account data = account(player);
+        data.money = data.money.add(total);
+        save();
+        player.sendMessage(Text.literal("§aĐã bán đồ trong rương: +" + format(total) + " (" + soldStacks + " loại vật phẩm). §eRương vẫn được giữ nguyên."));
+        player.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8F, 1.1F);
+        return ActionResult.SUCCESS;
+    }
+
+    private static void fellConnectedTree(ServerPlayerEntity player, World world, BlockPos origin) {
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>();
+        java.util.Set<BlockPos> visited = new java.util.HashSet<>();
+        queue.add(origin.toImmutable());
+        visited.add(origin.toImmutable());
+        int broken = 0;
+        while (!queue.isEmpty() && broken < 256) {
+            BlockPos current = queue.removeFirst();
+            for (Direction direction : Direction.values()) {
+                BlockPos next = current.offset(direction);
+                if (!visited.add(next.toImmutable()) || isInsideLoginProtection(world, next)) continue;
+                net.minecraft.block.BlockState state = world.getBlockState(next);
+                if (state.isIn(BlockTags.LOGS) && state.getHardness(world, next) >= 0
+                        && world.getBlockEntity(next) == null) {
+                    queue.addLast(next.toImmutable());
+                    if (world.breakBlock(next, true, player)) broken++;
+                    if (broken >= 256) break;
+                }
+            }
+        }
+        if (broken > 0) player.sendMessage(Text.literal("§aRìu chặt nhanh đã phá thêm " + broken + " khối gỗ."));
+    }
+
     @Override
     public void onInitialize() {
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
@@ -1378,6 +1433,16 @@ public final class KingModeServer implements ModInitializer {
             if (world.isClient() || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
             if (isInsideLoginProtection(world, pos)) return ActionResult.FAIL;
             ItemStack heldTool = serverPlayer.getStackInHand(hand);
+            if (isKingModeAxe(heldTool, "Rìu bán nhanh")) {
+                net.minecraft.block.BlockState clicked = world.getBlockState(pos);
+                if (clicked.isOf(Blocks.CHEST) || clicked.isOf(Blocks.TRAPPED_CHEST)) {
+                    ActionResult sold = handleQuickSellChest(serverPlayer, world, pos);
+                    if (sold != ActionResult.PASS) return sold;
+                }
+            }
+            if (isKingModeAxe(heldTool, "Rìu chặt cây") && world.getBlockState(pos).isIn(BlockTags.LOGS)) {
+                fellConnectedTree(serverPlayer, world, pos);
+            }
             if (heldTool.isOf(Items.NETHERITE_PICKAXE)
                     && heldTool.getCustomName() != null && heldTool.getCustomName().getString().contains("Cúp đào x3 khối")) {
                 net.minecraft.block.BlockState originState = world.getBlockState(pos);
