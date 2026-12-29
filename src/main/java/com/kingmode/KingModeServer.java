@@ -118,7 +118,7 @@ public final class KingModeServer implements ModInitializer {
     private static final int LOGIN_CENTER_X = 260, LOGIN_CENTER_Y = 200, LOGIN_CENTER_Z = 260;
     private static final int LOBBY_CENTER_X = 360, LOBBY_CENTER_Y = 200, LOBBY_CENTER_Z = 260;
     private static final double LOGIN_PROTECTION_RADIUS = 50.0;
-    private static final double LOBBY_PROTECTION_RADIUS = 28.0;
+    private static final double LOBBY_PROTECTION_RADIUS = 36.0;
 
     private static final class TeleportRequest {
         final UUID requester;
@@ -1760,8 +1760,8 @@ public final class KingModeServer implements ModInitializer {
             ServerWorld overworld = s.getOverworld();
             Box loginProtectionBox = new Box(LOGIN_CENTER_X - 50, LOGIN_CENTER_Y - 50, LOGIN_CENTER_Z - 50,
                 LOGIN_CENTER_X + 51, LOGIN_CENTER_Y + 51, LOGIN_CENTER_Z + 51);
-            Box lobbyProtectionBox = new Box(LOBBY_CENTER_X - 29, LOBBY_CENTER_Y - 29, LOBBY_CENTER_Z - 29,
-                LOBBY_CENTER_X + 30, LOBBY_CENTER_Y + 30, LOBBY_CENTER_Z + 30);
+            Box lobbyProtectionBox = new Box(LOBBY_CENTER_X - 37, LOBBY_CENTER_Y - 37, LOBBY_CENTER_Z - 37,
+                LOBBY_CENTER_X + 38, LOBBY_CENTER_Y + 38, LOBBY_CENTER_Z + 38);
             for (ItemEntity dropped : overworld.getEntitiesByClass(ItemEntity.class, loginProtectionBox,
                     item -> isInsideLoginProtection(overworld, item.getBlockPos()))) dropped.discard();
             for (ProjectileEntity projectile : overworld.getEntitiesByClass(ProjectileEntity.class, loginProtectionBox,
@@ -1837,9 +1837,9 @@ public final class KingModeServer implements ModInitializer {
             }
             if (++lobbyTickCounter >= 20L) {
                 lobbyTickCounter = 0L;
-                for (int x = LOBBY_CENTER_X - 28; x <= LOBBY_CENTER_X + 28; x++)
-                    for (int y = LOBBY_CENTER_Y - 8; y <= LOBBY_CENTER_Y + 12; y++)
-                        for (int z = LOBBY_CENTER_Z - 28; z <= LOBBY_CENTER_Z + 28; z++) {
+                for (int x = LOBBY_CENTER_X - 36; x <= LOBBY_CENTER_X + 36; x++)
+                    for (int y = LOBBY_CENTER_Y - 8; y <= LOBBY_CENTER_Y + 22; y++)
+                        for (int z = LOBBY_CENTER_Z - 36; z <= LOBBY_CENTER_Z + 36; z++) {
                             BlockPos fluidPos = new BlockPos(x, y, z);
                             if (isInsideLobbyProtection(overworld, fluidPos)
                                     && (!overworld.getFluidState(fluidPos).isEmpty()
