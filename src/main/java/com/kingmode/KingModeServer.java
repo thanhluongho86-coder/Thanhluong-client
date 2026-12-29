@@ -204,6 +204,10 @@ public final class KingModeServer implements ModInitializer {
     }
 
     private static void updatePlayerScoreboard(ServerPlayerEntity player) {
+        if (isInsideLobbyProtection(player.getEntityWorld(), player.getBlockPos())) {
+            player.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(ScoreboardDisplaySlot.SIDEBAR, null));
+            return;
+        }
         UUID id = player.getUuid();
         ScoreboardObjective objective = PLAYER_OBJECTIVES.get(id);
         Account a = account(player);
@@ -1341,91 +1345,110 @@ public final class KingModeServer implements ModInitializer {
         }
         player.teleport(destination, pos[0], pos[1], pos[2], java.util.Set.of(), (float) pos[3], (float) pos[4], false);
         player.changeGameMode(GameMode.SURVIVAL);
+        updatePlayerScoreboard(player);
         player.sendMessage(Text.literal("§aĐã vào thế giới SMP."));
     }
 
     private static void buildLobby(ServerWorld world) {
-        // Quảng trường lobby phong cách lễ hội, lấy bố cục từ ảnh tham chiếu.
-        final int cx = LOBBY_CENTER_X, cz = LOBBY_CENTER_Z, floorY = LOBBY_CENTER_Y - 1;
-        // Nền quảng trường tròn rộng với viền đá và các lối đi tỏa ra bốn hướng.
-        for (int dx = -28; dx <= 28; dx++) for (int dz = -28; dz <= 28; dz++) {
+        // Quảng trường KingMode: quảng trường đá rộng, hai dãy nhà mặt tiền, cây thông trung tâm.
+        final int cx = LOBBY_CENTER_X, cz = LOBBY_CENTER_Z, y = LOBBY_CENTER_Y;
+        // Dọn không gian xây dựng và lát nền quảng trường bo góc.
+        for (int dx = -34; dx <= 34; dx++) for (int dz = -34; dz <= 34; dz++) {
             double distance = Math.sqrt(dx * dx + dz * dz);
-            if (distance <= 28) {
-                BlockPos p = new BlockPos(cx + dx, floorY, cz + dz);
-                world.setBlockState(p, distance > 25 ? Blocks.STONE_BRICKS.getDefaultState()
-                    : ((Math.abs(dx) % 7 == 0 || Math.abs(dz) % 7 == 0)
-                        ? Blocks.POLISHED_ANDESITE.getDefaultState() : Blocks.SMOOTH_STONE.getDefaultState()));
-            }
+            if (distance > 34) continue;
+            for (int yy = y; yy <= y + 22; yy++)
+                world.setBlockState(new BlockPos(cx + dx, yy, cz + dz), Blocks.AIR.getDefaultState());
+            BlockPos floor = new BlockPos(cx + dx, y - 1, cz + dz);
+            if (distance > 31) world.setBlockState(floor, Blocks.STONE_BRICKS.getDefaultState());
+            else if (Math.abs(dx) <= 2 || Math.abs(dz) <= 2)
+                world.setBlockState(floor, Blocks.POLISHED_ANDESITE.getDefaultState());
+            else if ((dx + dz) % 6 == 0) world.setBlockState(floor, Blocks.SMOOTH_STONE.getDefaultState());
+            else world.setBlockState(floor, Blocks.STONE.getDefaultState());
         }
-        for (int k = -25; k <= 25; k++) {
-            for (int w = -2; w <= 2; w++) {
-                for (int[] d : new int[][]{{1,0},{-1,0},{0,1},{0,-1}}) {
-                    int x = cx + d[0] * k + (d[1] != 0 ? w : 0);
-                    int z = cz + d[1] * k + (d[0] != 0 ? w : 0);
-                    world.setBlockState(new BlockPos(x, floorY, z), Blocks.STONE_BRICKS.getDefaultState());
-                }
-            }
+        // Vòng bậc thang bao quanh quảng trường.
+        for (int dx = -35; dx <= 35; dx++) for (int dz = -35; dz <= 35; dz++) {
+            double d = Math.sqrt(dx * dx + dz * dz);
+            if (d >= 33 && d <= 35)
+                world.setBlockState(new BlockPos(cx + dx, y - 2, cz + dz), Blocks.STONE_BRICK_STAIRS.getDefaultState());
         }
-        // Bồn cây trung tâm và cây thông nhiều tầng.
-        for (int dx = -5; dx <= 5; dx++) for (int dz = -5; dz <= 5; dz++) {
-            if (dx * dx + dz * dz <= 30)
-                world.setBlockState(new BlockPos(cx + dx, LOBBY_CENTER_Y, cz + dz), Blocks.SPRUCE_PLANKS.getDefaultState());
+        // Bồn cây và cây thông Noel lớn ở giữa.
+        for (int dx = -6; dx <= 6; dx++) for (int dz = -6; dz <= 6; dz++) {
+            if (dx * dx + dz * dz <= 40)
+                world.setBlockState(new BlockPos(cx + dx, y, cz + dz), Blocks.SPRUCE_PLANKS.getDefaultState());
         }
-        for (int h = 0; h < 15; h++)
-            world.setBlockState(new BlockPos(cx, LOBBY_CENTER_Y + h, cz), Blocks.SPRUCE_LOG.getDefaultState());
-        for (int layer = 0; layer < 6; layer++) {
-            int radius = 6 - layer;
-            int yy = LOBBY_CENTER_Y + 2 + layer * 2;
+        for (int h = 0; h < 17; h++)
+            world.setBlockState(new BlockPos(cx, y + 1 + h, cz), Blocks.SPRUCE_LOG.getDefaultState());
+        for (int layer = 0; layer < 7; layer++) {
+            int radius = 7 - layer;
+            int yy = y + 2 + layer * 2;
             for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
                 if (Math.abs(dx) + Math.abs(dz) <= radius + 2 && !(dx == 0 && dz == 0))
                     world.setBlockState(new BlockPos(cx + dx, yy, cz + dz), Blocks.SPRUCE_LEAVES.getDefaultState());
             }
-            world.setBlockState(new BlockPos(cx, yy, cz), Blocks.SPRUCE_LOG.getDefaultState());
         }
-        world.setBlockState(new BlockPos(cx, LOBBY_CENTER_Y + 15, cz), Blocks.GOLD_BLOCK.getDefaultState());
-        for (int[] d : new int[][]{{-4,0},{4,0},{0,-4},{0,4},{-3,-3},{3,3},{-3,3},{3,-3}}) {
-            world.setBlockState(new BlockPos(cx + d[0], LOBBY_CENTER_Y + 5, cz + d[1]), Blocks.SEA_LANTERN.getDefaultState());
+        world.setBlockState(new BlockPos(cx, y + 18, cz), Blocks.GOLD_BLOCK.getDefaultState());
+        // Đồ trang trí nhiều màu trên cây.
+        for (int[] d : new int[][]{{-3,0},{3,0},{0,-3},{0,3},{-2,-2},{2,2},{-2,2},{2,-2}}) {
+            world.setBlockState(new BlockPos(cx + d[0], y + 5 + Math.abs(d[0] + d[1]) % 8, cz + d[1]),
+                Blocks.GLOWSTONE.getDefaultState());
         }
-        // Hai dãy nhà hai bên quảng trường, mặt tiền hướng vào trung tâm.
+        // Hai dãy nhà lớn đối diện nhau, có cửa kính, mái và cột trang trí.
         for (int side : new int[]{-1, 1}) {
-            int bx = cx + side * 21, bz = cz;
-            for (int dx = -5; dx <= 5; dx++) for (int dz = -9; dz <= 9; dz++) {
-                world.setBlockState(new BlockPos(bx + dx, floorY, bz + dz), Blocks.DEEPSLATE_BRICKS.getDefaultState());
-                for (int yy = 0; yy <= 7; yy++) {
-                    boolean wall = Math.abs(dx) == 5 || Math.abs(dz) == 9;
-                    if (wall) world.setBlockState(new BlockPos(bx + dx, LOBBY_CENTER_Y + yy, bz + dz),
-                        yy >= 6 ? Blocks.DARK_OAK_PLANKS.getDefaultState() : Blocks.STONE_BRICKS.getDefaultState());
+            int bx = cx + side * 23;
+            for (int dx = -7; dx <= 7; dx++) for (int dz = -17; dz <= 17; dz++) {
+                world.setBlockState(new BlockPos(bx + dx, y - 1, cz + dz), Blocks.DEEPSLATE_BRICKS.getDefaultState());
+                boolean outer = Math.abs(dx) == 7 || Math.abs(dz) == 17;
+                for (int h = 0; h <= 9; h++) {
+                    BlockPos p = new BlockPos(bx + dx, y + h, cz + dz);
+                    if (outer) {
+                        boolean window = Math.abs(dx) == 7 && (h == 3 || h == 4 || h == 5)
+                            && (dz % 6 == 0);
+                        world.setBlockState(p, window ? Blocks.BLUE_STAINED_GLASS.getDefaultState()
+                            : (h >= 8 ? Blocks.DARK_OAK_PLANKS.getDefaultState() : Blocks.STONE_BRICKS.getDefaultState()));
+                    } else world.setBlockState(p, Blocks.AIR.getDefaultState());
                 }
             }
-            // Mặt tiền, cửa vào và mái.
-            for (int dz = -8; dz <= 8; dz++) {
-                world.setBlockState(new BlockPos(bx - 5, LOBBY_CENTER_Y + 8, bz + dz), Blocks.DARK_OAK_PLANKS.getDefaultState());
-                world.setBlockState(new BlockPos(bx + 5, LOBBY_CENTER_Y + 8, bz + dz), Blocks.DARK_OAK_PLANKS.getDefaultState());
+            // Mái dốc bậc và khung gỗ.
+            for (int dz = -18; dz <= 18; dz++) {
+                world.setBlockState(new BlockPos(bx - 8, y + 9, cz + dz), Blocks.DARK_OAK_PLANKS.getDefaultState());
+                world.setBlockState(new BlockPos(bx + 8, y + 9, cz + dz), Blocks.DARK_OAK_PLANKS.getDefaultState());
             }
-            for (int yy = 0; yy <= 3; yy++) {
-                world.setBlockState(new BlockPos(bx - side * 5, LOBBY_CENTER_Y + yy, bz), Blocks.AIR.getDefaultState());
-                world.setBlockState(new BlockPos(bx - side * 5, LOBBY_CENTER_Y + yy, bz - 1), Blocks.AIR.getDefaultState());
-                world.setBlockState(new BlockPos(bx - side * 5, LOBBY_CENTER_Y + yy, bz + 1), Blocks.AIR.getDefaultState());
+            for (int dx = -7; dx <= 7; dx++) {
+                world.setBlockState(new BlockPos(bx + dx, y + 10, cz - 17), Blocks.DARK_OAK_PLANKS.getDefaultState());
+                world.setBlockState(new BlockPos(bx + dx, y + 10, cz + 17), Blocks.DARK_OAK_PLANKS.getDefaultState());
             }
-            for (int dz : new int[]{-6, -3, 3, 6})
-                world.setBlockState(new BlockPos(bx - side * 5, LOBBY_CENTER_Y + 4, bz + dz), Blocks.GLASS.getDefaultState());
-            for (int dz = -7; dz <= 7; dz += 2)
-                world.setBlockState(new BlockPos(bx, LOBBY_CENTER_Y + 9, bz + dz), Blocks.SEA_LANTERN.getDefaultState());
+            // Mặt tiền hướng vào quảng trường và cửa vào rộng.
+            int frontX = bx - side * 7;
+            for (int h = 0; h <= 4; h++) for (int dz = -3; dz <= 3; dz++)
+                world.setBlockState(new BlockPos(frontX, y + h, cz + dz), Blocks.AIR.getDefaultState());
+            for (int h = 0; h <= 7; h++) {
+                world.setBlockState(new BlockPos(frontX, y + h, cz - 8), Blocks.DARK_OAK_LOG.getDefaultState());
+                world.setBlockState(new BlockPos(frontX, y + h, cz + 8), Blocks.DARK_OAK_LOG.getDefaultState());
+            }
+            for (int dz = -12; dz <= 12; dz += 4)
+                world.setBlockState(new BlockPos(bx, y + 11, cz + dz), Blocks.SEA_LANTERN.getDefaultState());
         }
-        // Cột đèn quanh quảng trường.
-        for (int[] d : new int[][]{{-13,-13},{-13,13},{13,-13},{13,13},{-25,0},{25,0},{0,-25},{0,25}}) {
-            for (int yy = 0; yy < 4; yy++)
-                world.setBlockState(new BlockPos(cx + d[0], LOBBY_CENTER_Y + yy, cz + d[1]), Blocks.DARK_OAK_FENCE.getDefaultState());
-            world.setBlockState(new BlockPos(cx + d[0], LOBBY_CENTER_Y + 4, cz + d[1]), Blocks.SEA_LANTERN.getDefaultState());
+        // Cây xanh, đèn đường và bồn hoa ở các cạnh quảng trường.
+        for (int[] d : new int[][]{{-30,-18},{-30,18},{30,-18},{30,18},{-15,-29},{15,-29},{-15,29},{15,29}}) {
+            for (int h = 0; h < 4; h++)
+                world.setBlockState(new BlockPos(cx + d[0], y + h, cz + d[1]), Blocks.DARK_OAK_FENCE.getDefaultState());
+            world.setBlockState(new BlockPos(cx + d[0], y + 4, cz + d[1]), Blocks.SEA_LANTERN.getDefaultState());
         }
-        world.setBlockState(new BlockPos(cx + 2, LOBBY_CENTER_Y, cz), Blocks.SMOOTH_QUARTZ.getDefaultState());
+        for (int[] d : new int[][]{{-31,0},{31,0},{0,-31},{0,31}}) {
+            for (int h = 0; h < 5; h++)
+                world.setBlockState(new BlockPos(cx + d[0], y + h, cz + d[1]), Blocks.SPRUCE_LOG.getDefaultState());
+            for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++)
+                if (Math.abs(dx) + Math.abs(dz) <= 4)
+                    world.setBlockState(new BlockPos(cx + d[0] + dx, y + 4, cz + d[1] + dz), Blocks.SPRUCE_LEAVES.getDefaultState());
+        }
+        // NPC đứng trên lối đi trước cây, không nằm trong thân cây hoặc tán lá.
         boolean npcExists = !world.getEntitiesByClass(VillagerEntity.class,
-            new Box(cx - 5, LOBBY_CENTER_Y - 2, cz - 5, cx + 5, LOBBY_CENTER_Y + 5, cz + 5),
+            new Box(cx - 10, y - 2, cz - 10, cx + 10, y + 5, cz + 15),
             v -> v.getCustomName() != null && v.getCustomName().getString().contains("NPC SMP")).isEmpty();
         if (!npcExists) {
             VillagerEntity npc = EntityType.VILLAGER.create(world, SpawnReason.COMMAND);
             if (npc != null) {
-                npc.refreshPositionAndAngles(cx + 2.5, LOBBY_CENTER_Y + 1, cz + 0.5, 180.0F, 0.0F);
+                npc.refreshPositionAndAngles(cx + 0.5, y, cz + 8.5, 180.0F, 0.0F);
                 npc.setCustomName(Text.literal("§e§lNPC SMP §7(click để vào)"));
                 npc.setCustomNameVisible(true);
                 npc.setInvulnerable(true);
@@ -1457,11 +1480,12 @@ public final class KingModeServer implements ModInitializer {
             data.lastSmpPosition = pos;
             data.lastSmpDimension = destination.getRegistryKey().getValue().toString();
         }
-        player.teleport(server.getOverworld(), LOBBY_CENTER_X + 0.5, LOBBY_CENTER_Y, LOBBY_CENTER_Z + 0.5,
+        // Spawn trên lối đi phía trước cây thông, không đặt người chơi vào thân cây.
+        player.teleport(server.getOverworld(), LOBBY_CENTER_X + 0.5, LOBBY_CENTER_Y, LOBBY_CENTER_Z + 13.5,
             java.util.Set.of(), 180.0F, 0.0F, false);
         player.changeGameMode(GameMode.ADVENTURE);
+        player.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(ScoreboardDisplaySlot.SIDEBAR, null));
         applyNightVision(player);
-        updatePlayerScoreboard(player);
         save();
     }
 
@@ -1801,9 +1825,10 @@ public final class KingModeServer implements ModInitializer {
                 int left = entry.getValue() - 1;
                 if (left <= 0) {
                     lobbyIterator.remove();
-                    p.teleport(overworld, LOBBY_CENTER_X + 0.5, LOBBY_CENTER_Y, LOBBY_CENTER_Z + 0.5,
+                    p.teleport(overworld, LOBBY_CENTER_X + 0.5, LOBBY_CENTER_Y, LOBBY_CENTER_Z + 13.5,
                         java.util.Set.of(), 180.0F, 0.0F, false);
                     p.changeGameMode(GameMode.ADVENTURE);
+                    p.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(ScoreboardDisplaySlot.SIDEBAR, null));
                     p.sendMessage(Text.literal("§aĐã trở về sảnh."));
                 } else {
                     PENDING_LOBBY.put(entry.getKey(), left);
