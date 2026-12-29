@@ -593,9 +593,19 @@ public final class KingModeServer implements ModInitializer {
     }
 
     private static void openShopCategory(ServerPlayerEntity player, String category, int requestedPage) {
-        List<Map.Entry<String, java.math.BigInteger>> entries = SHOP_PRICES.entrySet().stream()
+        List<Map.Entry<String, java.math.BigInteger>> entries = new ArrayList<>(SHOP_PRICES.entrySet().stream()
             .filter(entry -> shopCategory(entry.getKey()).equals(category))
-            .sorted(Map.Entry.comparingByKey()).toList();
+            .sorted(Map.Entry.comparingByKey()).toList());
+        // Giữ đúng vị trí hai món được yêu cầu đổi chỗ trong GEAR, kể cả khi danh sách được sắp xếp.
+        if ("GEAR".equals(category)) {
+            int magmaIndex = -1, totemIndex = -1;
+            for (int i = 0; i < entries.size(); i++) {
+                String id = entries.get(i).getKey();
+                if (id.equals("minecraft:magma_cream")) magmaIndex = i;
+                else if (id.equals("minecraft:totem_of_undying")) totemIndex = i;
+            }
+            if (magmaIndex >= 0 && totemIndex >= 0) Collections.swap(entries, magmaIndex, totemIndex);
+        }
         int pageCount = Math.max(1, (entries.size() + 8) / 9);
         int page = Math.max(0, Math.min(requestedPage, pageCount - 1));
         int startIndex = page * 9;
@@ -1597,23 +1607,29 @@ public final class KingModeServer implements ModInitializer {
                     ServerWorld w=s.getOverworld();
                     java.util.concurrent.ThreadLocalRandom random=java.util.concurrent.ThreadLocalRandom.current();
                     boolean teleported = false;
-                    // Giới hạn số lần thử và vùng tìm kiếm để tránh hàng loạt chunk load gây lag.
-                    for (int attempt = 0; attempt < 12; attempt++) {
-                        int x=random.nextInt(-10_000,10_001), z=random.nextInt(-10_000,10_001);
-                        int y=w.getTopY(Heightmap.Type.MOTION_BLOCKING,x,z);
+                    // Chỉ xét chunk đang được tải sẵn quanh người chơi; tuyệt đối không yêu cầu tải chunk mới.
+                    int originChunkX = p.getBlockX() >> 4;
+                    int originChunkZ = p.getBlockZ() >> 4;
+                    for (int attempt = 0; attempt < 48; attempt++) {
+                        int chunkX = originChunkX + random.nextInt(-7, 8);
+                        int chunkZ = originChunkZ + random.nextInt(-7, 8);
+                        if (!w.getChunkManager().isChunkLoaded(chunkX, chunkZ)) continue;
+                        int x = (chunkX << 4) + random.nextInt(16);
+                        int z = (chunkZ << 4) + random.nextInt(16);
+                        int y = w.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z);
                         BlockPos feet = new BlockPos(x, y, z);
                         BlockPos head = feet.up();
                         BlockPos ground = feet.down();
                         if (w.getBlockState(feet).isAir() && w.getBlockState(head).isAir()
                                 && w.getFluidState(feet).isEmpty() && w.getFluidState(head).isEmpty()
                                 && !w.getBlockState(ground).isAir() && w.getFluidState(ground).isEmpty()) {
-                            p.teleport(w,x+0.5,y,z+0.5,java.util.Set.of(),p.getYaw(),p.getPitch(),false);
-                            p.sendMessage(Text.literal("§aRTP hoàn tất! Bạn đã được đưa lên mặt đất."));
+                            p.teleport(w, x + 0.5, y, z + 0.5, java.util.Set.of(), p.getYaw(), p.getPitch(), false);
+                            p.sendMessage(Text.literal("§aRTP hoàn tất! Đã chọn vị trí trong khu vực chunk đang tải."));
                             teleported = true;
                             break;
                         }
                     }
-                    if (!teleported) p.sendMessage(Text.literal("§cKhông tìm được vị trí mặt đất an toàn. Hãy thử /rtp lại."));
+                    if (!teleported) p.sendMessage(Text.literal("§cChưa tìm được vị trí phù hợp trong chunk đang tải. Hãy di chuyển tới khu vực khác rồi thử lại."));
                 }
                 else if (pending.ticks%20==0) p.sendMessage(Text.literal("§eRTP sau "+(pending.ticks/20)+" giây..."));
             }
@@ -2597,8 +2613,8 @@ public final class KingModeServer implements ModInitializer {
 
     private static String shopCategory(String id) {
         String key = id.toLowerCase(java.util.Locale.ROOT);
-        if (key.contains("end_crystal") || key.endsWith(":ender_eye") || key.endsWith(":magma_cream")) return "GEAR";
-        if (key.endsWith(":ender_pearl")) return "END";
+        if (key.contains("end_crystal") || key.endsWith(":ender_pearl") || key.endsWith(":magma_cream")) return "GEAR";
+        if (key.endsWith(":ender_eye")) return "END";
         if (key.contains("shard")) return "SHARD";
         if (key.contains("nether") || key.contains("blaze") || key.contains("quartz") || key.contains("ancient_debris") || key.contains("crimson") || key.contains("warped") || key.contains("ghast")) return "NETHER";
         if (key.contains("end") || key.contains("ender") || key.contains("shulker") || key.contains("chorus") || key.contains("dragon")) return "END";
