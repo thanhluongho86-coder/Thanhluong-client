@@ -560,7 +560,15 @@ public final class KingModeServer implements ModInitializer {
                 default -> amount;
             };
             if (slot == 18) {
-                if (title.contains("SHOP")) openShopMenu(player);
+                if (title.startsWith("§6SHOP|")) {
+                    String[] shopContext = title.split("\\|", 3);
+                    String returnCategory = shopContext.length > 1 ? shopContext[1] : "GEAR";
+                    int returnPage = 0;
+                    if (shopContext.length > 2) {
+                        try { returnPage = Integer.parseInt(shopContext[2]); } catch (NumberFormatException ignored) { returnPage = 0; }
+                    }
+                    openShopCategory(player, returnCategory, returnPage);
+                } else if (title.contains("SHOP")) openShopMenu(player);
                 else if (title.contains("EVENT")) openEventShopMenu(player);
                 else openAuctionMenu(player);
             } else if (slot == 22) {
