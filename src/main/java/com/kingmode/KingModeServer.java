@@ -369,16 +369,16 @@ public final class KingModeServer implements ModInitializer {
         List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
         icons.set(4, menuIcon(Items.WHITE_BED, "§dGiường mở thêm ô /home §8- §e1.500 SHARD"));
         icons.set(8, menuIcon(Items.PAPER, "§fĐã mua: §e" + a.purchasedBeds + "/6 §8| §fÔ nhà: " + (3+a.purchasedBeds)));
-        icons.set(10, menuIcon(Items.NETHERITE_HELMET, "§eMũ Netherite phù phép tối đa §8- §e1.500 SHARD"));
-        icons.set(11, menuIcon(Items.NETHERITE_CHESTPLATE, "§eÁo Netherite phù phép tối đa §8- §e1.500 SHARD"));
-        icons.set(12, menuIcon(Items.NETHERITE_LEGGINGS, "§eQuần Netherite phù phép tối đa §8- §e1.500 SHARD"));
-        icons.set(13, menuIcon(Items.NETHERITE_BOOTS, "§eGiày Netherite phù phép tối đa §8- §e1.500 SHARD"));
-        icons.set(15, menuIcon(Items.MACE, "§6Mace phù phép tối đa §8- §e2.500 SHARD"));
-        icons.set(16, menuIcon(Items.TRIDENT, "§bTrident Riptide III §8- §e2.000 SHARD"));
-        icons.set(17, menuIcon(Items.NETHERITE_PICKAXE, "§bCúp Netherite đào x3 khối §8- §e2.500 SHARD"));
-        icons.set(18, menuIcon(Items.NETHERITE_AXE, "§6Rìu chặt cây §8- §e2.000 SHARD"));
-        icons.set(19, menuIcon(Items.NETHERITE_AXE, "§eRìu bán nhanh đồ trong rương §8- §e2.500 SHARD"));
-        icons.set(20, menuIcon(Items.TOTEM_OF_UNDYING, "§eTotem bất tử §8- §e1.500 SHARD"));
+        icons.set(10, menuIcon(Items.NETHERITE_HELMET, "§eMũ Netherite phù phép tối đa §8- §e3.500 SHARD"));
+        icons.set(11, menuIcon(Items.NETHERITE_CHESTPLATE, "§eÁo Netherite phù phép tối đa §8- §e3.500 SHARD"));
+        icons.set(12, menuIcon(Items.NETHERITE_LEGGINGS, "§eQuần Netherite phù phép tối đa §8- §e3.500 SHARD"));
+        icons.set(13, menuIcon(Items.NETHERITE_BOOTS, "§eGiày Netherite phù phép tối đa §8- §e3.500 SHARD"));
+        icons.set(15, menuIcon(Items.MACE, "§6Mace phù phép tối đa §8- §e3.500 SHARD"));
+        icons.set(16, menuIcon(Items.TRIDENT, "§bTrident Riptide III §8- §e3.500 SHARD"));
+        icons.set(17, menuIcon(Items.NETHERITE_PICKAXE, "§bCúp Netherite đào x3 khối §8- §e3.500 SHARD"));
+        icons.set(18, menuIcon(Items.NETHERITE_AXE, "§6Rìu chặt cây §8- §e3.500 SHARD"));
+        icons.set(19, menuIcon(Items.NETHERITE_AXE, "§eRìu bán nhanh đồ trong rương §8- §e3.500 SHARD"));
+        icons.set(20, menuIcon(Items.TOTEM_OF_UNDYING, "§eTotem bất tử §8- §e3.500 SHARD"));
         openMenu(player, "§6SHOP §8- §dSHARD", 3, icons, slot -> {
             if (slot == 4) openOrderTextInput(player, "SHOP SHARD", "Số giường (1-6)", raw -> {
                 try { buyShardBeds(player, Integer.parseInt(raw)); }
@@ -399,16 +399,16 @@ public final class KingModeServer implements ModInitializer {
         ItemStack gear;
         long price;
         switch (slot) {
-            case 10 -> { gear = new ItemStack(Items.NETHERITE_HELMET); price = 1500; }
-            case 11 -> { gear = new ItemStack(Items.NETHERITE_CHESTPLATE); price = 1500; }
-            case 12 -> { gear = new ItemStack(Items.NETHERITE_LEGGINGS); price = 1500; }
-            case 13 -> { gear = new ItemStack(Items.NETHERITE_BOOTS); price = 1500; }
-            case 15 -> { gear = new ItemStack(Items.MACE); price = 2500; }
-            case 16 -> { gear = new ItemStack(Items.TRIDENT); price = 2000; }
-            case 17 -> { gear = new ItemStack(Items.NETHERITE_PICKAXE); price = 2500; }
-            case 18 -> { gear = new ItemStack(Items.NETHERITE_AXE); price = 2000; }
-            case 19 -> { gear = new ItemStack(Items.NETHERITE_AXE); price = 2500; }
-            case 20 -> { gear = new ItemStack(Items.TOTEM_OF_UNDYING); price = 1500; }
+            case 10 -> { gear = new ItemStack(Items.NETHERITE_HELMET); price = 3500; }
+            case 11 -> { gear = new ItemStack(Items.NETHERITE_CHESTPLATE); price = 3500; }
+            case 12 -> { gear = new ItemStack(Items.NETHERITE_LEGGINGS); price = 3500; }
+            case 13 -> { gear = new ItemStack(Items.NETHERITE_BOOTS); price = 3500; }
+            case 15 -> { gear = new ItemStack(Items.MACE); price = 3500; }
+            case 16 -> { gear = new ItemStack(Items.TRIDENT); price = 3500; }
+            case 17 -> { gear = new ItemStack(Items.NETHERITE_PICKAXE); price = 3500; }
+            case 18 -> { gear = new ItemStack(Items.NETHERITE_AXE); price = 3500; }
+            case 19 -> { gear = new ItemStack(Items.NETHERITE_AXE); price = 3500; }
+            case 20 -> { gear = new ItemStack(Items.TOTEM_OF_UNDYING); price = 3500; }
             default -> { return 0; }
         }
         if (account(player).shards < price) { player.sendMessage(Text.literal("§cKhông đủ SHARD. Cần " + price + " SHARD.")); return 0; }
@@ -612,10 +612,8 @@ public final class KingModeServer implements ModInitializer {
                 int index = startIndex + slot - 9;
                 if (index < entries.size()) {
                     Map.Entry<String, java.math.BigInteger> entry = entries.get(index);
-                    Identifier id = Identifier.tryParse(entry.getKey());
-                    Item item = id == null ? Items.BARRIER : Registries.ITEM.get(id);
-                    openPurchaseConfirm(player, "§6SHOP", item, "shop buy " + entry.getKey(),
-                        2304, entry.getValue());
+                    buyShopItem(player, entry.getKey(), 1);
+                    openShopCategory(player, category, page);
                 }
             }
         });
@@ -742,7 +740,7 @@ public final class KingModeServer implements ModInitializer {
         if (page + 1 < pageCount) icons.set(52, menuIcon(Items.ARROW, "§aTrang sau →"));
         icons.set(53, menuIcon(Items.DIRT, "§a[Tạo đơn mua] §8- §fMở danh mục & tìm vật phẩm"));
         openMenu(player, "§6§lKINGMODE §8- §fORDER §7(" + (page + 1) + "/" + pageCount + ")", 6, icons, slot -> {
-            if (slot == 53) openOrderItemPicker(player, "", 0);
+            if (slot == 53) openOrderCreateMenu(player, null, 1, java.math.BigInteger.valueOf(1_000));
             else if (slot == 45 && page > 0) openOrderMenu(player, page - 1);
             else if (slot == 52 && page + 1 < pageCount) openOrderMenu(player, page + 1);
             else if (slot == 46) openMyOrdersMenu(player);
@@ -824,6 +822,46 @@ public final class KingModeServer implements ModInitializer {
         } catch (NumberFormatException | ArithmeticException ex) { return null; }
     }
 
+    private static void openOrderCreateMenu(ServerPlayerEntity player, String itemId, int quantity, java.math.BigInteger unitPrice) {
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
+        Item selected = Items.BARRIER;
+        if (itemId != null) {
+            Identifier id = Identifier.tryParse(itemId);
+            if (id != null) selected = Registries.ITEM.get(id);
+        }
+        icons.set(10, menuIcon(Items.RED_STAINED_GLASS_PANE, "§cHỦY TẠO ĐƠN"));
+        icons.set(12, menuIcon(selected, itemId == null ? "§7Chưa chọn vật phẩm - nhấn để tìm" : "§eVật phẩm: " + itemId));
+        icons.set(13, menuIcon(Items.CHEST, "§eNhập số lượng: §f" + quantity));
+        icons.set(14, menuIcon(Items.EMERALD, "§aNhập giá mỗi block/món: §f" + format(unitPrice)));
+        openMenu(player, "§6ĐƠN HÀNG -> TẠO ĐƠN MỚI", 3, icons, slot -> {
+            if (slot == 10) openOrderMenu(player);
+            else if (slot == 12) openOrderItemPicker(player, "", 0);
+            else if (slot == 13) openOrderTextInput(player, "ORDER - SỐ LƯỢNG", "Nhập số lượng", value -> {
+                try {
+                    int entered = Integer.parseInt(value.trim());
+                    if (entered < 1 || entered > 2304) throw new NumberFormatException();
+                    openOrderCreateMenu(player, itemId, entered, unitPrice);
+                } catch (NumberFormatException ex) {
+                    player.sendMessage(Text.literal("§cSố lượng phải từ 1 đến 2304."));
+                    openOrderCreateMenu(player, itemId, quantity, unitPrice);
+                }
+            });
+            else if (slot == 14) openOrderTextInput(player, "ORDER - GIÁ MỖI BLOCK/MÓN", "Nhập giá, ví dụ 3K", value -> {
+                java.math.BigInteger entered = parseOrderMoney(value);
+                if (entered == null) {
+                    player.sendMessage(Text.literal("§cGiá không hợp lệ. Ví dụ: 3000, 3K, 1.5M."));
+                    openOrderCreateMenu(player, itemId, quantity, unitPrice);
+                } else if (itemId == null) {
+                    player.sendMessage(Text.literal("§cHãy chọn vật phẩm trước."));
+                    openOrderCreateMenu(player, null, quantity, entered);
+                } else {
+                    createBuyOrder(player, itemId, quantity, entered);
+                    openOrderMenu(player);
+                }
+            });
+        });
+    }
+
     private static void openOrderItemPicker(ServerPlayerEntity player, String query, int page) {
         String search = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
         List<Identifier> matches = Registries.ITEM.getIds().stream()
@@ -856,7 +894,7 @@ public final class KingModeServer implements ModInitializer {
         openMenu(player, title, 6, icons, slot -> {
             if (slot < pageSize && from + slot < matches.size()) {
                 Identifier selectedId = matches.get(from + slot);
-                openOrderDraftMenu(player, selectedId.toString(), 1, java.math.BigInteger.valueOf(1_000));
+                openOrderCreateMenu(player, selectedId.toString(), 1, java.math.BigInteger.valueOf(1_000));
             } else if (slot == 45) {
                 openOrderTextInput(player, "ORDER - TÌM VẬT PHẨM", "Nhập tên hoặc ID", value ->
                     openOrderItemPicker(player, value, 0));
@@ -865,7 +903,7 @@ public final class KingModeServer implements ModInitializer {
             } else if (slot == 51 && currentPage < maxPage) {
                 openOrderItemPicker(player, search, currentPage + 1);
             } else if (slot == 53) {
-                openOrderMenu(player);
+                openOrderCreateMenu(player, null, 1, java.math.BigInteger.valueOf(1_000));
             }
         });
     }
