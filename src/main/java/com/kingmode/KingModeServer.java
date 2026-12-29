@@ -564,9 +564,16 @@ public final class KingModeServer implements ModInitializer {
                 else if (title.contains("EVENT")) openEventShopMenu(player);
                 else openAuctionMenu(player);
             } else if (slot == 22) {
-                if (title.equals("§6SHOP")) {
-                    buyShopItem(player, commandBase.substring("shop buy ".length()), amount);
-                    openShopCategory(player, shopCategory(commandBase.substring("shop buy ".length())));
+                if (title.startsWith("§6SHOP|")) {
+                    String itemId = commandBase.substring("shop buy ".length());
+                    buyShopItem(player, itemId, amount);
+                    String[] shopContext = title.split("\\|", 3);
+                    String returnCategory = shopContext.length > 1 ? shopContext[1] : shopCategory(itemId);
+                    int returnPage = 0;
+                    if (shopContext.length > 2) {
+                        try { returnPage = Integer.parseInt(shopContext[2]); } catch (NumberFormatException ignored) { returnPage = 0; }
+                    }
+                    openShopCategory(player, returnCategory, returnPage);
                 } else if (title.equals("§6EVENT")) {
                     buyEventItem(player, Long.parseLong(commandBase.substring("shop event purchase ".length())), amount);
                 } else {
@@ -610,7 +617,7 @@ public final class KingModeServer implements ModInitializer {
                 if (index < entries.size()) {
                     Map.Entry<String, java.math.BigInteger> entry = entries.get(index);
                     Item selectedItem = Registries.ITEM.get(Identifier.tryParse(entry.getKey()));
-                    openPurchaseConfirm(player, "§6SHOP", selectedItem, "shop buy " + entry.getKey(),
+                    openPurchaseConfirm(player, "§6SHOP|" + category + "|" + page, selectedItem, "shop buy " + entry.getKey(),
                         2304, entry.getValue(), 1);
                 }
             }
