@@ -655,6 +655,32 @@ public final class KingModeServer implements ModInitializer {
         });
     }
 
+    private static void openBalanceTopMenu(ServerPlayerEntity player, int requestedPage) {
+        List<Map.Entry<UUID, Account>> ranking = ACCOUNTS.entrySet().stream()
+            .sorted((left, right) -> right.getValue().money.compareTo(left.getValue().money))
+            .limit(50).toList();
+        int pageCount = Math.max(1, (ranking.size() + 44) / 45);
+        int page = Math.max(0, Math.min(requestedPage, pageCount - 1));
+        int start = page * 45, end = Math.min(start + 45, ranking.size());
+        List<ItemStack> icons = new ArrayList<>(Collections.nCopies(54, ItemStack.EMPTY));
+        for (int i = start; i < end; i++) {
+            Map.Entry<UUID, Account> entry = ranking.get(i);
+            String name = entry.getValue().lastKnownName;
+            if (name == null || name.isBlank()) name = entry.getKey().toString().substring(0, 8);
+            icons.set(i - start, menuIcon(Items.EMERALD, "§e#" + (i + 1) + " §f" + name
+                + " §8» §a" + format(entry.getValue().money)));
+        }
+        if (page > 0) icons.set(45, menuIcon(Items.ARROW, "§e↑ Trang trước"));
+        icons.set(49, menuIcon(Items.PAPER, "§6TOP 50 §8| §fTrang " + (page + 1) + "/" + pageCount
+            + " §8| §f" + ranking.size() + " người"));
+        if (page + 1 < pageCount) icons.set(53, menuIcon(Items.ARROW, "§a↓ Trang sau"));
+        if (ranking.isEmpty()) icons.set(22, menuIcon(Items.BARRIER, "§7Chưa có dữ liệu tiền"));
+        openMenu(player, "§6§lKINGMODE §8- §eTOP 50 GIÀU NHẤT", 6, icons, slot -> {
+            if (slot == 45 && page > 0) openBalanceTopMenu(player, page - 1);
+            else if (slot == 53 && page + 1 < pageCount) openBalanceTopMenu(player, page + 1);
+        });
+    }
+
     private static void openAuctionMenu(ServerPlayerEntity player) { openAuctionMenu(player, 0); }
     private static void openAuctionMenu(ServerPlayerEntity player, int requestedPage) {
         List<AuctionListing> listings = new ArrayList<>(AUCTION_LISTINGS);
@@ -1571,8 +1597,9 @@ public final class KingModeServer implements ModInitializer {
                     ServerWorld w=s.getOverworld();
                     java.util.concurrent.ThreadLocalRandom random=java.util.concurrent.ThreadLocalRandom.current();
                     boolean teleported = false;
-                    for (int attempt = 0; attempt < 100; attempt++) {
-                        int x=random.nextInt(-29_999_984,29_999_985), z=random.nextInt(-29_999_984,29_999_985);
+                    // Giới hạn số lần thử và vùng tìm kiếm để tránh hàng loạt chunk load gây lag.
+                    for (int attempt = 0; attempt < 12; attempt++) {
+                        int x=random.nextInt(-10_000,10_001), z=random.nextInt(-10_000,10_001);
                         int y=w.getTopY(Heightmap.Type.MOTION_BLOCKING,x,z);
                         BlockPos feet = new BlockPos(x, y, z);
                         BlockPos head = feet.up();
@@ -1790,18 +1817,7 @@ public final class KingModeServer implements ModInitializer {
                             return 1;
                         })))));
             dispatcher.register(guardedLiteral("bal").executes(ctx -> {
-                ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                List<Map.Entry<UUID, Account>> ranking = ACCOUNTS.entrySet().stream()
-                    .sorted((left, right) -> right.getValue().money.compareTo(left.getValue().money))
-                    .limit(10).toList();
-                p.sendMessage(Text.literal("§6§lKINGMODE §8» §eTOP 10 NGƯỜI GIÀU NHẤT"));
-                if (ranking.isEmpty()) p.sendMessage(Text.literal("§7Chưa có dữ liệu tiền."));
-                for (int i = 0; i < ranking.size(); i++) {
-                    Map.Entry<UUID, Account> entry = ranking.get(i);
-                    String name = entry.getValue().lastKnownName;
-                    if (name == null || name.isBlank()) name = entry.getKey().toString().substring(0, 8);
-                    p.sendMessage(Text.literal("§e#" + (i + 1) + " §f" + name + " §8» §a" + format(entry.getValue().money)));
-                }
+                openBalanceTopMenu(ctx.getSource().getPlayerOrThrow(), 0);
                 return 1;
             }));
             dispatcher.register(guardedLiteral("balance").executes(ctx -> {
@@ -2496,14 +2512,15 @@ public final class KingModeServer implements ModInitializer {
             Map.entry("minecraft:crying_obsidian", java.math.BigInteger.valueOf(15_000)),
             Map.entry("minecraft:glowstone", java.math.BigInteger.valueOf(4_000)),
             Map.entry("minecraft:totem_of_undying", java.math.BigInteger.valueOf(3_500)),
-            Map.entry("minecraft:ender_pearl", java.math.BigInteger.valueOf(7_000)),
+            Map.entry("minecraft:magma_cream", java.math.BigInteger.valueOf(3_000)),
+            Map.entry("minecraft:ender_eye", java.math.BigInteger.valueOf(2_500)),
             Map.entry("minecraft:ender_chest", java.math.BigInteger.valueOf(25_000)),
             Map.entry("minecraft:shulker_box", java.math.BigInteger.valueOf(15_000)),
             Map.entry("minecraft:experience_bottle", java.math.BigInteger.valueOf(5_000)),
             // NETHER
             Map.entry("minecraft:blaze_rod", java.math.BigInteger.valueOf(7_000)),
             Map.entry("minecraft:nether_wart", java.math.BigInteger.valueOf(2_000)),
-            Map.entry("minecraft:ender_eye", java.math.BigInteger.valueOf(2_500)),
+            Map.entry("minecraft:ender_pearl", java.math.BigInteger.valueOf(7_000)),
             Map.entry("minecraft:fire_charge", java.math.BigInteger.valueOf(3_000)),
             Map.entry("minecraft:ghast_tear", java.math.BigInteger.valueOf(30_000)),
             Map.entry("minecraft:quartz", java.math.BigInteger.valueOf(2_000)),
@@ -2513,8 +2530,9 @@ public final class KingModeServer implements ModInitializer {
         );
         boolean changed = false;
         if (SHOP_PRICES.remove("minecraft:arrow") != null) changed = true;
-        if (SHOP_PRICES.remove("minecraft:magma_cream") != null) changed = true;
+        if (!SHOP_PRICES.containsKey("minecraft:magma_cream")) { SHOP_PRICES.put("minecraft:magma_cream", java.math.BigInteger.valueOf(3_000)); changed = true; }
         if (!SHOP_PRICES.containsKey("minecraft:ender_eye")) { SHOP_PRICES.put("minecraft:ender_eye", java.math.BigInteger.valueOf(2_500)); changed = true; }
+        if (!SHOP_PRICES.containsKey("minecraft:ender_pearl")) { SHOP_PRICES.put("minecraft:ender_pearl", java.math.BigInteger.valueOf(7_000)); changed = true; }
         // Chỉ hạ các giá trị cũ mặc định; không ghi đè giá do chủ shop tự chỉnh.
         Map<String, java.math.BigInteger> previousPrices = Map.ofEntries(
             Map.entry("minecraft:obsidian", java.math.BigInteger.valueOf(10_000)),
@@ -2579,7 +2597,8 @@ public final class KingModeServer implements ModInitializer {
 
     private static String shopCategory(String id) {
         String key = id.toLowerCase(java.util.Locale.ROOT);
-        if (key.contains("end_crystal") || key.endsWith(":ender_eye")) return "GEAR";
+        if (key.contains("end_crystal") || key.endsWith(":ender_eye") || key.endsWith(":magma_cream")) return "GEAR";
+        if (key.endsWith(":ender_pearl")) return "END";
         if (key.contains("shard")) return "SHARD";
         if (key.contains("nether") || key.contains("blaze") || key.contains("quartz") || key.contains("ancient_debris") || key.contains("crimson") || key.contains("warped") || key.contains("ghast")) return "NETHER";
         if (key.contains("end") || key.contains("ender") || key.contains("shulker") || key.contains("chorus") || key.contains("dragon")) return "END";
