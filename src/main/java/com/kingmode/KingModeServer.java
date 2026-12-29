@@ -58,6 +58,8 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Box;
 import net.minecraft.entity.ItemEntity;
+import net.minecraft.entity.projectile.ProjectileEntity;
+import net.minecraft.entity.TntEntity;
 import net.minecraft.world.Heightmap;
 import net.minecraft.block.Blocks;
 import net.minecraft.sound.SoundEvents;
@@ -203,32 +205,33 @@ public final class KingModeServer implements ModInitializer {
             Scoreboard board = new Scoreboard();
             String objectiveName = "km" + id.toString().replace("-", "").substring(0, 13);
             objective = board.addObjective(objectiveName, ScoreboardCriterion.DUMMY,
-                Text.literal("§6§lKINGMODE"), ScoreboardCriterion.RenderType.INTEGER, false, null);
+                Text.literal("§6§l✦ KINGMODE ✦"), ScoreboardCriterion.RenderType.INTEGER, false, null);
             PLAYER_SCOREBOARDS.put(id, board);
             PLAYER_OBJECTIVES.put(id, objective);
-            // Objective creation must only be sent once per client connection.
             player.networkHandler.sendPacket(new ScoreboardObjectiveUpdateS2CPacket(objective, 0));
         }
         player.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(ScoreboardDisplaySlot.SIDEBAR, objective));
+        long remaining = Math.max(0L, 2400L - a.keyProgressSeconds);
+        String keyTimer = (remaining / 60L) + "m " + (remaining % 60L) + "s";
         String[] lines = eventShopOpen ? new String[] {
-            "§d§lSỰ KIỆN / SHOP EVENT",
-            "§eMONEY: §f" + format(a.money) + "",
-            "§bSHARD: §f" + a.shards,
-            "§cKILLS: §f" + a.kills,
-            "§7DEATHS: §f" + a.deaths,
-            "§dKEY: §f" + a.keys,
-            "§aPLAYED: §f" + formatPlaytime(a.playedSeconds),
-            "§6TEAM: §f" + (a.team == null ? "None" : a.team),
-            "§6§lKingMode"
+            "§d§l✦ SỰ KIỆN / SHOP EVENT",
+            "§6💰 §eMONEY: §f" + format(a.money),
+            "§b✦ §bSHARD: §f" + a.shards,
+            "§c⚔ §cKILLS: §f" + a.kills,
+            "§7☠ §7DEATHS: §f" + a.deaths,
+            "§d🔑 §dKEY: §f" + a.keys + " §8| §f" + keyTimer,
+            "§a⏱ §aPLAYED: §f" + formatPlaytime(a.playedSeconds),
+            "§6♟ §6TEAM: §f" + (a.team == null ? "None" : a.team),
+            "§6§l✦ KingMode ✦"
         } : new String[] {
-            "§eMONEY: §f" + format(a.money) + "",
-            "§bSHARD: §f" + a.shards,
-            "§cKILLS: §f" + a.kills,
-            "§7DEATHS: §f" + a.deaths,
-            "§dKEY: §f" + a.keys,
-            "§aPLAYED: §f" + formatPlaytime(a.playedSeconds),
-            "§6TEAM: §f" + (a.team == null ? "None" : a.team),
-            "§6§lKingMode"
+            "§6💰 §eMONEY: §f" + format(a.money),
+            "§b✦ §bSHARD: §f" + a.shards,
+            "§c⚔ §cKILLS: §f" + a.kills,
+            "§7☠ §7DEATHS: §f" + a.deaths,
+            "§d🔑 §dKEY: §f" + a.keys + " §8| §f" + keyTimer,
+            "§a⏱ §aPLAYED: §f" + formatPlaytime(a.playedSeconds),
+            "§6♟ §6TEAM: §f" + (a.team == null ? "None" : a.team),
+            "§6§l✦ KingMode ✦"
         };
         for (int i = 0; i < lines.length; i++) {
             player.networkHandler.sendPacket(new ScoreboardScoreUpdateS2CPacket(
@@ -457,7 +460,7 @@ public final class KingModeServer implements ModInitializer {
         account(player).shards -= price;
         save();
         player.sendMessage(Text.literal("§aĐã mua trang bị phù phép với giá " + price + " SHARD."));
-        player.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8F, 1.2F);
+        player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.8F, 1.0F);
         return 1;
     }
     private static int buyShardBeds(ServerPlayerEntity player, int amount) {
@@ -542,21 +545,21 @@ public final class KingModeServer implements ModInitializer {
         int amount = Math.max(1, Math.min(maxQuantity, quantity));
         List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
         for (int i=0;i<27;i++) icons.set(i, menuIcon(Items.GREEN_STAINED_GLASS_PANE, "§a "));
-        icons.set(9, menuIcon(Items.REDSTONE, "§c-64"));
+        icons.set(9, menuIcon(Items.REDSTONE, "§c-65"));
         icons.set(11, menuIcon(Items.RED_STAINED_GLASS_PANE, "§c-1"));
         icons.set(13, menuIcon(item, "§eSố lượng: §f" + amount + " §8| §aTổng: "
             + format(unitPrice.multiply(java.math.BigInteger.valueOf(amount)))));
         icons.set(15, menuIcon(Items.LIME_STAINED_GLASS_PANE, "§a+1"));
-        boolean enderEye = item == Items.ENDER_EYE;
-        icons.set(17, menuIcon(Items.EMERALD_BLOCK, enderEye ? "§a+16" : "§a+64"));
+        boolean enderPearl = item == Items.ENDER_PEARL;
+        icons.set(17, menuIcon(Items.EMERALD_BLOCK, enderPearl ? "§a+15" : "§a+65"));
         icons.set(22, menuIcon(Items.LIME_CONCRETE, "§aXÁC NHẬN MUA"));
         icons.set(18, menuIcon(Items.BARRIER, "§cHỦY"));
         openMenu(player, title + " §8- §fXÁC NHẬN", 3, icons, slot -> {
             int next = switch (slot) {
-                case 9 -> amount - 64;
+                case 9 -> amount - 65;
                 case 11 -> amount - 1;
                 case 15 -> amount + 1;
-                case 17 -> amount + (enderEye ? 16 : 64);
+                case 17 -> amount + (enderPearl ? 15 : 65);
                 default -> amount;
             };
             if (slot == 18) {
@@ -1567,6 +1570,10 @@ public final class KingModeServer implements ModInitializer {
                 LOGIN_CENTER_X + 51, LOGIN_CENTER_Y + 51, LOGIN_CENTER_Z + 51);
             for (ItemEntity dropped : overworld.getEntitiesByClass(ItemEntity.class, loginProtectionBox,
                     item -> isInsideLoginProtection(overworld, item.getBlockPos()))) dropped.discard();
+            for (ProjectileEntity projectile : overworld.getEntitiesByClass(ProjectileEntity.class, loginProtectionBox,
+                    entity -> isInsideLoginProtection(overworld, entity.getBlockPos()))) projectile.discard();
+            for (TntEntity primedTnt : overworld.getEntitiesByClass(TntEntity.class, loginProtectionBox,
+                    entity -> isInsideLoginProtection(overworld, entity.getBlockPos()))) primedTnt.discard();
             for (ServerPlayerEntity nearby : s.getPlayerManager().getPlayerList()) {
                 boolean inLoginZone = nearby.getEntityWorld() == overworld
                     && isInsideLoginProtection(overworld, nearby.getBlockPos());
@@ -1593,6 +1600,13 @@ public final class KingModeServer implements ModInitializer {
                 }
             }
             if (++cageTickCounter >= 100L) {
+                for (int x = LOGIN_CENTER_X - 8; x <= LOGIN_CENTER_X + 8; x++)
+                    for (int y = LOGIN_CENTER_Y - 8; y <= LOGIN_CENTER_Y + 8; y++)
+                        for (int z = LOGIN_CENTER_Z - 8; z <= LOGIN_CENTER_Z + 8; z++) {
+                            BlockPos firePos = new BlockPos(x, y, z);
+                            if (isInsideLoginProtection(overworld, firePos) && overworld.getBlockState(firePos).isOf(Blocks.FIRE))
+                                overworld.setBlockState(firePos, Blocks.AIR.getDefaultState());
+                        }
                 cageTickCounter = 0L;
                 tickCages(s);
             }
@@ -1858,7 +1872,7 @@ public final class KingModeServer implements ModInitializer {
                     }
                     a.money = a.money.subtract(amount); recipient.money = recipient.money.add(amount); save();
                     from.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8F, 1.2F);
-                    to.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8F, 1.0F);
+                    to.playSound(SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), 0.9F, 1.15F);
                     from.sendMessage(Text.literal("§aĐã chuyển " + format(amount) + " cho " + to.getName().getString() + "."));
                     to.sendMessage(Text.literal("§aBạn nhận được " + format(amount) + " từ " + from.getName().getString() + "."));
                     return 1;
@@ -1873,7 +1887,7 @@ public final class KingModeServer implements ModInitializer {
                     account(from).lastMessageFrom = to.getUuid().toString();
                     account(to).lastMessageFrom = from.getUuid().toString();
                     from.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(),  0.7F, 1.4F);
-                    to.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(),  0.7F, 1.0F);
+                    to.playSound(SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), 0.9F, 1.1F);
                     from.sendMessage(Text.literal("§d[me → " + to.getName().getString() + "] §f" + message));
                     to.sendMessage(Text.literal("§d[" + from.getName().getString() + " → me] §f" + message));
                     return 1;
@@ -2086,6 +2100,7 @@ public final class KingModeServer implements ModInitializer {
                 if (p.getEntityWorld() != server.getOverworld()) { p.sendMessage(Text.literal("§c/rtp chỉ dùng được ở Overworld.")); return 0; }
                 if (!p.isOnGround()) { p.sendMessage(Text.literal("§cBạn phải đứng trên mặt đất mới dùng RTP.")); return 0; }
                 PENDING_RTPS.put(p.getUuid(), new PendingRtp(p));
+                p.playSound(SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), 0.8F, 1.0F);
                 p.sendMessage(Text.literal("§eRTP sau 5 giây. Đứng yên; di chuyển sẽ hủy.")); return 1;
             }));
             dispatcher.register(guardedLiteral("settings").executes(ctx -> {
@@ -2116,7 +2131,7 @@ public final class KingModeServer implements ModInitializer {
                         }
                         TPA_REQUESTS.put(to.getUuid(), new TeleportRequest(from.getUuid()));
                         from.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(),  0.8F, 0.9F);
-                        to.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(),  0.8F, 1.2F);
+                        to.playSound(SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), 0.9F, 1.1F);
                         from.sendMessage(Text.literal("§aĐã gửi yêu cầu dịch chuyển đến " + to.getName().getString() + "."));
                         to.sendMessage(Text.literal("§e" + from.getName().getString() + " muốn dịch chuyển đến bạn. Dùng §a/tpaccept §ehoặc §c/tpdeny§e. Yêu cầu hết hạn sau 60 giây."));
                         return 1;
@@ -2525,7 +2540,7 @@ public final class KingModeServer implements ModInitializer {
             // GEAR
             Map.entry("minecraft:obsidian", java.math.BigInteger.valueOf(10_000)),
             Map.entry("minecraft:nether_star", java.math.BigInteger.valueOf(3_500)),
-            Map.entry("minecraft:crying_obsidian", java.math.BigInteger.valueOf(15_000)),
+            // Crying Obsidian đã được thay bằng Obsidian trong GEAR.
             Map.entry("minecraft:glowstone", java.math.BigInteger.valueOf(4_000)),
             Map.entry("minecraft:totem_of_undying", java.math.BigInteger.valueOf(3_500)),
             Map.entry("minecraft:magma_cream", java.math.BigInteger.valueOf(3_000)),
@@ -2537,7 +2552,7 @@ public final class KingModeServer implements ModInitializer {
             Map.entry("minecraft:blaze_rod", java.math.BigInteger.valueOf(7_000)),
             Map.entry("minecraft:nether_wart", java.math.BigInteger.valueOf(2_000)),
             Map.entry("minecraft:ender_pearl", java.math.BigInteger.valueOf(7_000)),
-            Map.entry("minecraft:fire_charge", java.math.BigInteger.valueOf(3_000)),
+            // Fire Charge đã được thay bằng Totem of Undying trong GEAR.
             Map.entry("minecraft:ghast_tear", java.math.BigInteger.valueOf(30_000)),
             Map.entry("minecraft:quartz", java.math.BigInteger.valueOf(2_000)),
             Map.entry("minecraft:soul_sand", java.math.BigInteger.valueOf(1_500)),
@@ -2546,6 +2561,8 @@ public final class KingModeServer implements ModInitializer {
         );
         boolean changed = false;
         if (SHOP_PRICES.remove("minecraft:arrow") != null) changed = true;
+        if (SHOP_PRICES.remove("minecraft:crying_obsidian") != null) changed = true;
+        if (SHOP_PRICES.remove("minecraft:fire_charge") != null) changed = true;
         if (!SHOP_PRICES.containsKey("minecraft:magma_cream")) { SHOP_PRICES.put("minecraft:magma_cream", java.math.BigInteger.valueOf(3_000)); changed = true; }
         if (!SHOP_PRICES.containsKey("minecraft:ender_eye")) { SHOP_PRICES.put("minecraft:ender_eye", java.math.BigInteger.valueOf(2_500)); changed = true; }
         if (!SHOP_PRICES.containsKey("minecraft:ender_pearl")) { SHOP_PRICES.put("minecraft:ender_pearl", java.math.BigInteger.valueOf(7_000)); changed = true; }
@@ -2613,8 +2630,8 @@ public final class KingModeServer implements ModInitializer {
 
     private static String shopCategory(String id) {
         String key = id.toLowerCase(java.util.Locale.ROOT);
-        if (key.contains("end_crystal") || key.endsWith(":ender_pearl") || key.endsWith(":magma_cream")) return "GEAR";
-        if (key.endsWith(":ender_eye")) return "END";
+        if (key.contains("end_crystal") || key.endsWith(":ender_eye") || key.endsWith(":magma_cream") || key.endsWith(":obsidian") || key.endsWith(":totem_of_undying")) return "GEAR";
+        if (key.endsWith(":ender_pearl")) return "END";
         if (key.contains("shard")) return "SHARD";
         if (key.contains("nether") || key.contains("blaze") || key.contains("quartz") || key.contains("ancient_debris") || key.contains("crimson") || key.contains("warped") || key.contains("ghast")) return "NETHER";
         if (key.contains("end") || key.contains("ender") || key.contains("shulker") || key.contains("chorus") || key.contains("dragon")) return "END";
@@ -2646,6 +2663,7 @@ public final class KingModeServer implements ModInitializer {
         a.money = a.money.subtract(total);
         save();
         player.sendMessage(Text.literal("§aĐã mua " + quantity + "x " + canonicalId + " với giá " + format(total) + "."));
+        player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.8F, 1.0F);
         return 1;
     }
 
