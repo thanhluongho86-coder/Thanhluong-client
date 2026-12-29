@@ -575,13 +575,8 @@ public final class KingModeServer implements ModInitializer {
                 if (title.startsWith("§6SHOP|")) {
                     String itemId = commandBase.substring("shop buy ".length());
                     buyShopItem(player, itemId, amount);
-                    String[] shopContext = title.split("\\|", 3);
-                    String returnCategory = shopContext.length > 1 ? shopContext[1] : shopCategory(itemId);
-                    int returnPage = 0;
-                    if (shopContext.length > 2) {
-                        try { returnPage = Integer.parseInt(shopContext[2]); } catch (NumberFormatException ignored) { returnPage = 0; }
-                    }
-                    openShopCategory(player, returnCategory, returnPage);
+                    // Giữ nguyên màn hình mua vật phẩm sau khi xác nhận để người chơi có thể mua tiếp.
+                    openPurchaseConfirm(player, title, item, commandBase, maxQuantity, unitPrice, amount);
                 } else if (title.equals("§6EVENT")) {
                     buyEventItem(player, Long.parseLong(commandBase.substring("shop event purchase ".length())), amount);
                 } else {
