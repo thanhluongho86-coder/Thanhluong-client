@@ -545,7 +545,7 @@ public final class KingModeServer implements ModInitializer {
         int amount = Math.max(1, Math.min(maxQuantity, quantity));
         List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
         for (int i=0;i<27;i++) icons.set(i, menuIcon(Items.GREEN_STAINED_GLASS_PANE, "§a "));
-        icons.set(9, menuIcon(Items.REDSTONE, "§c-65"));
+        icons.set(9, menuIcon(Items.REDSTONE, "§c-64"));
         icons.set(11, menuIcon(Items.RED_STAINED_GLASS_PANE, "§c-1"));
         icons.set(13, menuIcon(item, "§eSố lượng: §f" + amount + " §8| §aTổng: "
             + format(unitPrice.multiply(java.math.BigInteger.valueOf(amount)))));
@@ -556,7 +556,7 @@ public final class KingModeServer implements ModInitializer {
         icons.set(18, menuIcon(Items.BARRIER, "§cHỦY"));
         openMenu(player, title + " §8- §fXÁC NHẬN", 3, icons, slot -> {
             int next = switch (slot) {
-                case 9 -> amount - 65;
+                case 9 -> amount - 64;
                 case 11 -> amount - 1;
                 case 15 -> amount + 1;
                 case 17 -> amount + (enderPearl ? 15 : 65);
