@@ -66,6 +66,7 @@ import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.passive.VillagerEntity;
 import net.minecraft.entity.mob.CreeperEntity;
 import net.minecraft.entity.mob.HostileEntity;
+import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.decoration.EndCrystalEntity;
 import net.minecraft.world.Heightmap;
 import net.minecraft.block.Blocks;
@@ -1832,7 +1833,7 @@ public final class KingModeServer implements ModInitializer {
                 LOGIN_CENTER_X + 51, LOGIN_CENTER_Y + 51, LOGIN_CENTER_Z + 51);
             Box lobbyProtectionBox = new Box(LOBBY_CENTER_X - 37, LOBBY_CENTER_Y - 37, LOBBY_CENTER_Z - 37,
                 LOBBY_CENTER_X + 38, LOBBY_CENTER_Y + 38, LOBBY_CENTER_Z + 38);
-            boolean doProtectionEntitySweep = (s.getTicks() % 20L) == 0L;
+            boolean doProtectionEntitySweep = (++lobbyTickCounter % 20L) == 0L;
             if (doProtectionEntitySweep) {
             for (ItemEntity dropped : overworld.getEntitiesByClass(ItemEntity.class, loginProtectionBox,
                     item -> isInsideLoginProtection(overworld, item.getBlockPos()))) dropped.discard();
@@ -1850,8 +1851,8 @@ public final class KingModeServer implements ModInitializer {
                     entity -> isInsideLobbyProtection(overworld, entity.getBlockPos()))) crystal.discard();
             for (ItemEntity dropped : overworld.getEntitiesByClass(ItemEntity.class, lobbyProtectionBox,
                     item -> isInsideLobbyProtection(overworld, item.getBlockPos()))) dropped.age = 0;
-            for (HostileEntity hostile : overworld.getEntitiesByClass(HostileEntity.class, lobbyProtectionBox,
-                    entity -> isInsideLobbyProtection(overworld, entity.getBlockPos()))) hostile.discard();
+            for (MobEntity hostile : overworld.getEntitiesByClass(MobEntity.class, lobbyProtectionBox,
+                    entity -> entity instanceof HostileEntity && isInsideLobbyProtection(overworld, entity.getBlockPos()))) hostile.discard();
             }
             for (ServerPlayerEntity nearby : s.getPlayerManager().getPlayerList()) {
                 boolean inLoginZone = nearby.getEntityWorld() == overworld
