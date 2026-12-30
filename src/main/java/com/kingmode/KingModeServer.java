@@ -65,6 +65,7 @@ import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.passive.VillagerEntity;
 import net.minecraft.entity.mob.CreeperEntity;
+import net.minecraft.entity.mob.HostileEntity;
 import net.minecraft.entity.decoration.EndCrystalEntity;
 import net.minecraft.world.Heightmap;
 import net.minecraft.block.Blocks;
@@ -190,6 +191,9 @@ public final class KingModeServer implements ModInitializer {
         long keyProgressSeconds = 0L;
         long shardStillSeconds = 0L;
         int purchasedBeds = 0;
+        String rank = "";
+        int purchasedAuctionSlots = 0;
+        int purchasedOrderSlots = 0;
         String team = "None";
         String lastKnownName = "";
         String invitedTeam = "";
@@ -394,8 +398,9 @@ public final class KingModeServer implements ModInitializer {
     private static int openShardShop(ServerPlayerEntity player) {
         Account a = account(player);
         List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
-        icons.set(4, menuIcon(Items.WHITE_BED, "§dGiường mở thêm ô /home §8- §e1.500 SHARD"));
-        icons.set(8, menuIcon(Items.PAPER, "§fĐã mua: §e" + a.purchasedBeds + "/6 §8| §fÔ nhà: " + (3+a.purchasedBeds)));
+        icons.set(4, menuIcon(Items.WHITE_BED, "§dMua tối thiểu 3 giường /home §8- §e1.500 SHARD/giường"));
+        icons.set(8, menuIcon(Items.PAPER, "§fGiường: §e" + a.purchasedBeds + "/6 §8| §fHome: " + getHomeLimit(a)
+            + " §8| §fAH: " + a.purchasedAuctionSlots + "/4 §8| §fOrder: " + a.purchasedOrderSlots + "/4"));
         icons.set(10, menuIcon(Items.NETHERITE_HELMET, "§eMũ Netherite phù phép tối đa §8- §e3.500 SHARD"));
         icons.set(11, menuIcon(Items.NETHERITE_CHESTPLATE, "§eÁo Netherite phù phép tối đa §8- §e3.500 SHARD"));
         icons.set(12, menuIcon(Items.NETHERITE_LEGGINGS, "§eQuần Netherite phù phép tối đa §8- §e3.500 SHARD"));
@@ -405,13 +410,17 @@ public final class KingModeServer implements ModInitializer {
         icons.set(17, menuIcon(Items.NETHERITE_PICKAXE, "§bCúp Netherite đào x3 khối §8- §e3.500 SHARD"));
         icons.set(18, menuIcon(Items.NETHERITE_AXE, "§6Rìu chặt cây §8- §e3.500 SHARD"));
         icons.set(19, menuIcon(Items.NETHERITE_AXE, "§eRìu bán nhanh đồ trong rương §8- §e3.500 SHARD"));
+        icons.set(21, menuIcon(Items.CHEST, "§6Mở thêm 1 slot /ah §8- §e500 SHARD §7(" + a.purchasedAuctionSlots + "/4)"));
+        icons.set(22, menuIcon(Items.BARREL, "§bMở thêm 1 slot /order §8- §e500 SHARD §7(" + a.purchasedOrderSlots + "/4)"));
         openMenu(player, "§6SHOP §8- §dSHARD", 3, icons, slot -> {
-            if (slot == 4) openOrderTextInput(player, "SHOP SHARD", "Số giường (1-6)", raw -> {
+            if (slot == 4) openOrderTextInput(player, "SHOP SHARD", "Số giường (3-6)", raw -> {
                 try { buyShardBeds(player, Integer.parseInt(raw)); }
                 catch (NumberFormatException ex) { player.sendMessage(Text.literal("§cSố lượng không hợp lệ.")); }
             });
             else if (slot >= 10 && slot <= 13) buyShardGear(player, slot);
             else if (slot >= 15 && slot <= 20) buyShardGear(player, slot);
+            else if (slot == 21) buyMarketSlot(player, true);
+            else if (slot == 22) buyMarketSlot(player, false);
         });
         return 1;
     }
@@ -487,7 +496,7 @@ public final class KingModeServer implements ModInitializer {
     }
     private static int buyShardBeds(ServerPlayerEntity player, int amount) {
         Account a = account(player);
-        if (amount < 1 || amount > 6 || a.purchasedBeds + amount > 6) { player.sendMessage(Text.literal("§cBạn chỉ có thể mua tối đa 6 giường bổ sung.")); return 0; }
+        if (amount < 3 || amount > 6 || a.purchasedBeds + amount > 6) { player.sendMessage(Text.literal("§cMỗi lần mua phải mua ít nhất 3 giường và tổng tối đa 6 giường bổ sung.")); return 0; }
         long total = 1500L * amount;
         if (a.shards < total) { player.sendMessage(Text.literal("§cKhông đủ SHARD. Cần " + total + " SHARD.")); return 0; }
         if (!canFit(player, Items.WHITE_BED, amount)) { player.sendMessage(Text.literal("§cTúi đồ không đủ chỗ nhận giường.")); return 0; }
@@ -497,6 +506,24 @@ public final class KingModeServer implements ModInitializer {
         player.sendMessage(Text.literal("§aĐã mua " + amount + " giường. Bạn có " + (3+a.purchasedBeds) + " ô /home."));
         return 1;
     }
+    private static int buyMarketSlot(ServerPlayerEntity player, boolean auction) {
+        Account a = account(player);
+        int owned = auction ? a.purchasedAuctionSlots : a.purchasedOrderSlots;
+        if (owned >= 4) { player.sendMessage(Text.literal("§cBạn đã mua đủ 4 slot bổ sung cho mục này.")); return 0; }
+        if (a.shards < 500L) { player.sendMessage(Text.literal("§cCần 500 SHARD để mua 1 slot.")); return 0; }
+        if (auction) a.purchasedAuctionSlots++; else a.purchasedOrderSlots++;
+        a.shards -= 500L;
+        if (!save()) {
+            if (auction) a.purchasedAuctionSlots--; else a.purchasedOrderSlots--;
+            a.shards += 500L;
+            player.sendMessage(Text.literal("§cKhông lưu được giao dịch."));
+            return 0;
+        }
+        player.sendMessage(Text.literal(auction ? "§aĐã mua thêm 1 slot /ah." : "§aĐã mua thêm 1 slot /order."));
+        openShardShop(player);
+        return 1;
+    }
+
     private static int openKeyShop(ServerPlayerEntity player) {
         List<ItemStack> icons = List.of(menuIcon(Items.SPAWNER, "§eLồng Skeleton §8- §65 KEY/cái"), menuIcon(Items.SPAWNER, "§aLồng Creeper §8- §65 KEY/cái"));
         openMenu(player, "§6SHOP §8- §eKEY", 1, icons, slot -> {
@@ -1144,7 +1171,7 @@ public final class KingModeServer implements ModInitializer {
             return;
         }
         long ownOrders = BUY_ORDERS.stream().filter(o -> o.buyerUuid.equals(player.getUuidAsString())).count();
-        if (ownOrders >= 16) {
+        if (ownOrders >= getOrderLimit(a)) {
             player.sendMessage(Text.literal("§cBạn chỉ được tạo tối đa 16 đơn ORDER đang hoạt động."));
             return;
         }
@@ -1217,8 +1244,8 @@ public final class KingModeServer implements ModInitializer {
     private static void openHomeMenu(ServerPlayerEntity player) {
         Account data = account(player);
         List<ItemStack> icons = new ArrayList<>();
-        for (int i = 1; i <= 9; i++) {
-            boolean unlocked = i <= 3 + data.purchasedBeds;
+        for (int i = 1; i <= 12; i++) {
+            boolean unlocked = i <= getHomeLimit(data);
             boolean saved = data.homes.containsKey("home" + i);
             icons.add(menuIcon(!unlocked ? Items.GRAY_BED : saved ? Items.YELLOW_BED : Items.RED_BED,
                 (!unlocked ? "§8Khóa " : saved ? "§eNhà " : "§cÔ trống ") + i));
@@ -1568,7 +1595,41 @@ public final class KingModeServer implements ModInitializer {
     }
 
     private static boolean isKingModeAdmin(ServerPlayerEntity player) {
-        return ADMIN_NAME.equalsIgnoreCase(player.getName().getString());
+        return ADMIN_NAME.equalsIgnoreCase(player.getName().getString()) || "Admin".equalsIgnoreCase(account(player).rank);
+    }
+    private static int rankHomeBonus(Account a) {
+        if (a.rank == null) return 0;
+        return switch (a.rank.toUpperCase(java.util.Locale.ROOT)) {
+            case "VIP", "VIP+" -> 2;
+            case "MVP" -> 1;
+            default -> 0;
+        };
+    }
+    private static int getHomeLimit(Account a) { return Math.min(12, 3 + a.purchasedBeds + rankHomeBonus(a)); }
+    private static int getAuctionLimit(Account a) {
+        int bonus = "VIP".equalsIgnoreCase(a.rank) ? 5 : "VIP+".equalsIgnoreCase(a.rank) ? 6 : "MVP".equalsIgnoreCase(a.rank) ? 3 : 0;
+        return 16 + bonus + Math.min(4, a.purchasedAuctionSlots);
+    }
+    private static int getOrderLimit(Account a) {
+        int bonus = "VIP".equalsIgnoreCase(a.rank) ? 5 : "VIP+".equalsIgnoreCase(a.rank) ? 6 : "MVP".equalsIgnoreCase(a.rank) ? 3 : 0;
+        return 16 + bonus + Math.min(4, a.purchasedOrderSlots);
+    }
+    private static String rankPrefix(Account a) {
+        if (a.rank == null || a.rank.isBlank()) return "";
+        return switch (a.rank.toUpperCase(java.util.Locale.ROOT)) {
+            case "ADMIN" -> "§c[Admin] ";
+            case "VIP" -> "§a[VIP] ";
+            case "VIP+" -> "§b[VIP+] ";
+            case "MVP" -> "§d[MVP] ";
+            default -> "";
+        };
+    }
+    private static void updatePlayerRankDisplay(ServerPlayerEntity player) {
+        Account a = account(player);
+        player.setPlayerListName(Text.literal(rankPrefix(a) + player.getName().getString()));
+        player.setPlayerListOrder("Admin".equalsIgnoreCase(a.rank) ? 0 :
+            "MVP".equalsIgnoreCase(a.rank) ? 1 : "VIP+".equalsIgnoreCase(a.rank) ? 2 :
+            "VIP".equalsIgnoreCase(a.rank) ? 3 : 100);
     }
 
     private static Account account(ServerPlayerEntity player) {
@@ -1771,6 +1832,8 @@ public final class KingModeServer implements ModInitializer {
                 LOGIN_CENTER_X + 51, LOGIN_CENTER_Y + 51, LOGIN_CENTER_Z + 51);
             Box lobbyProtectionBox = new Box(LOBBY_CENTER_X - 37, LOBBY_CENTER_Y - 37, LOBBY_CENTER_Z - 37,
                 LOBBY_CENTER_X + 38, LOBBY_CENTER_Y + 38, LOBBY_CENTER_Z + 38);
+            boolean doProtectionEntitySweep = (s.getTicks() % 20L) == 0L;
+            if (doProtectionEntitySweep) {
             for (ItemEntity dropped : overworld.getEntitiesByClass(ItemEntity.class, loginProtectionBox,
                     item -> isInsideLoginProtection(overworld, item.getBlockPos()))) dropped.discard();
             for (ProjectileEntity projectile : overworld.getEntitiesByClass(ProjectileEntity.class, loginProtectionBox,
@@ -1787,6 +1850,9 @@ public final class KingModeServer implements ModInitializer {
                     entity -> isInsideLobbyProtection(overworld, entity.getBlockPos()))) crystal.discard();
             for (ItemEntity dropped : overworld.getEntitiesByClass(ItemEntity.class, lobbyProtectionBox,
                     item -> isInsideLobbyProtection(overworld, item.getBlockPos()))) dropped.age = 0;
+            for (HostileEntity hostile : overworld.getEntitiesByClass(HostileEntity.class, lobbyProtectionBox,
+                    entity -> isInsideLobbyProtection(overworld, entity.getBlockPos()))) hostile.discard();
+            }
             for (ServerPlayerEntity nearby : s.getPlayerManager().getPlayerList()) {
                 boolean inLoginZone = nearby.getEntityWorld() == overworld
                     && isInsideLoginProtection(overworld, nearby.getBlockPos());
@@ -1844,19 +1910,7 @@ public final class KingModeServer implements ModInitializer {
                     if (left % 20 == 0) p.sendMessage(Text.literal("§eVề sảnh sau §c" + (left / 20) + "§e giây..."));
                 }
             }
-            if (++lobbyTickCounter >= 20L) {
-                lobbyTickCounter = 0L;
-                for (int x = LOBBY_CENTER_X - 36; x <= LOBBY_CENTER_X + 36; x++)
-                    for (int y = LOBBY_CENTER_Y - 8; y <= LOBBY_CENTER_Y + 22; y++)
-                        for (int z = LOBBY_CENTER_Z - 36; z <= LOBBY_CENTER_Z + 36; z++) {
-                            BlockPos fluidPos = new BlockPos(x, y, z);
-                            if (isInsideLobbyProtection(overworld, fluidPos)
-                                    && (!overworld.getFluidState(fluidPos).isEmpty()
-                                        || overworld.getBlockState(fluidPos).isOf(Blocks.FIRE))) {
-                                overworld.setBlockState(fluidPos, Blocks.AIR.getDefaultState());
-                            }
-                        }
-            }
+            // Removed expensive 73x31x73 lobby block scan; it caused singleplayer tick lag.
             TPA_REQUESTS.entrySet().removeIf(e -> e.getValue().expiresAt < System.currentTimeMillis());
             java.util.Iterator<Map.Entry<UUID, PendingRtp>> rtpIterator = PENDING_RTPS.entrySet().iterator();
             while (rtpIterator.hasNext()) {
@@ -1872,9 +1926,26 @@ public final class KingModeServer implements ModInitializer {
                     // Chỉ tạo/tải đúng một chunk đích sau khi hết đếm ngược; không dò nhiều vị trí.
                     int x = random.nextInt(-10000, 10001);
                     int z = random.nextInt(-10000, 10001);
-                    int y = w.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z);
-                    p.teleport(w, x + 0.5, y + 1.0, z + 0.5, java.util.Set.of(), p.getYaw(), p.getPitch(), false);
-                    p.sendMessage(Text.literal("§aRTP hoàn tất! Đã dịch chuyển đến tọa độ ngẫu nhiên."));
+                    boolean teleported = false;
+                    for (int attempt = 0; attempt < 12 && !teleported; attempt++) {
+                        int x = random.nextInt(-10000, 10001);
+                        int z = random.nextInt(-10000, 10001);
+                        w.getChunk(x >> 4, z >> 4);
+                        int top = w.getTopY(Heightmap.Type.WORLD_SURFACE, x, z);
+                        for (int y = Math.min(top, w.getTopY() - 2); y >= w.getBottomY() + 1 && y > top - 24; y--) {
+                            BlockPos feet = new BlockPos(x, y, z), head = feet.up(), floor = feet.down();
+                            if (!w.getBlockState(floor).isSolidBlock(w, floor)) continue;
+                            if (!w.getBlockState(feet).getCollisionShape(w, feet).isEmpty()
+                                    || !w.getBlockState(head).getCollisionShape(w, head).isEmpty()) continue;
+                            if (!w.getFluidState(feet).isEmpty() || !w.getFluidState(head).isEmpty()) continue;
+                            if (w.getBlockState(floor).isOf(Blocks.MAGMA_BLOCK) || w.getBlockState(floor).isOf(Blocks.CACTUS)
+                                    || w.getBlockState(floor).isOf(Blocks.CAMPFIRE) || w.getBlockState(floor).isOf(Blocks.SOUL_CAMPFIRE)) continue;
+                            p.teleport(w, x + 0.5, y, z + 0.5, java.util.Set.of(), p.getYaw(), p.getPitch(), false);
+                            teleported = true; break;
+                        }
+                    }
+                    if (teleported) p.sendMessage(Text.literal("§aRTP hoàn tất! Đã tìm được vị trí có mặt đất an toàn."));
+                    else p.sendMessage(Text.literal("§cRTP không tìm được vị trí phù hợp. Hãy thử lại."));
                 }
                 else if (pending.ticks%20==0) p.sendMessage(Text.literal("§eRTP sau "+(pending.ticks/20)+" giây..."));
             }
@@ -1927,14 +1998,17 @@ public final class KingModeServer implements ModInitializer {
                         onlineAccount.shardStillSeconds++;
                         if (onlineAccount.shardStillSeconds >= 5L) {
                             onlineAccount.shardStillSeconds = 0L;
-                            onlineAccount.shards++;
-                            online.sendMessage(Text.literal("§d+1 SHARD §7(vì đứng yên 5 giây)"), true);
+                            long shardReward = ("VIP".equalsIgnoreCase(onlineAccount.rank) || "VIP+".equalsIgnoreCase(onlineAccount.rank)
+                                || "MVP".equalsIgnoreCase(onlineAccount.rank)) ? 2L : 1L;
+                            onlineAccount.shards += shardReward;
+                            online.sendMessage(Text.literal("§d+" + shardReward + " SHARD §7(vì đứng yên 5 giây)"), true);
                             online.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8F, 1.3F);
                             save();
                         } else {
                             online.sendMessage(Text.literal("§dĐứng yên để nhận 1 SHARD: §e" + (5L - onlineAccount.shardStillSeconds) + " giây"), true);
                         }
                     }
+                    updatePlayerRankDisplay(online);
                     updatePlayerScoreboard(online);
                 }
                 PLAYER_SCOREBOARDS.keySet().removeIf(id -> s.getPlayerManager().getPlayer(id) == null);
@@ -2089,6 +2163,45 @@ public final class KingModeServer implements ModInitializer {
                             target.sendMessage(Text.literal("§6Bạn nhận được " + amount + " KEY từ Admin."));
                             return 1;
                         })))));
+            dispatcher.register(guardedLiteral("Gift")
+                .then(guardedLiteral("rank")
+                    .then(CommandManager.argument("rank", StringArgumentType.word())
+                        .then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player()).executes(ctx -> {
+                            ServerPlayerEntity admin = ctx.getSource().getPlayerOrThrow();
+                            if (!isKingModeAdmin(admin)) { admin.sendMessage(Text.literal("§cChỉ Admin mới được dùng lệnh này.")); return 0; }
+                            String rank = StringArgumentType.getString(ctx, "rank").toUpperCase(java.util.Locale.ROOT);
+                            if (!java.util.Set.of("ADMIN", "VIP", "VIP+", "MVP").contains(rank)) {
+                                admin.sendMessage(Text.literal("§cRank hợp lệ: Admin, VIP, VIP+, MVP.")); return 0;
+                            }
+                            ServerPlayerEntity target = net.minecraft.command.argument.EntityArgumentType.getPlayer(ctx, "player");
+                            Account data = account(target); String old = data.rank;
+                            data.rank = rank.equals("ADMIN") ? "Admin" : rank;
+                            if (!save()) { data.rank = old; admin.sendMessage(Text.literal("§cKhông lưu được rank.")); return 0; }
+                            updatePlayerRankDisplay(target);
+                            admin.sendMessage(Text.literal("§aĐã cấp rank " + data.rank + " cho " + target.getName().getString() + "."));
+                            target.sendMessage(Text.literal("§6Bạn đã nhận rank " + data.rank + "!"));
+                            return 1;
+                        })))))
+            ;
+            dispatcher.register(guardedLiteral("gm")
+                .then(CommandManager.argument("mode", StringArgumentType.word()).executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    if (!"Admin".equalsIgnoreCase(account(p).rank) && !isKingModeAdmin(p)) {
+                        p.sendMessage(Text.literal("§cChỉ rank Admin mới dùng được /gm.")); return 0;
+                    }
+                    String mode = StringArgumentType.getString(ctx, "mode").toLowerCase(java.util.Locale.ROOT);
+                    GameMode targetMode = switch (mode) {
+                        case "survival", "s", "0" -> GameMode.SURVIVAL;
+                        case "creative", "c", "1" -> GameMode.CREATIVE;
+                        case "adventure", "a", "2" -> GameMode.ADVENTURE;
+                        case "spectator", "sp", "3" -> GameMode.SPECTATOR;
+                        default -> null;
+                    };
+                    if (targetMode == null) { p.sendMessage(Text.literal("§cDùng /gm <survival|creative|adventure|spectator>.")); return 0; }
+                    p.changeGameMode(targetMode);
+                    p.sendMessage(Text.literal("§aĐã chuyển gamemode: " + mode + "."));
+                    return 1;
+                })));
             dispatcher.register(guardedLiteral("bal").executes(ctx -> {
                 openBalanceTopMenu(ctx.getSource().getPlayerOrThrow(), 0);
                 return 1;
@@ -2280,7 +2393,7 @@ public final class KingModeServer implements ModInitializer {
                                     p.sendMessage(Text.literal("§cKhông đủ tiền ký quỹ. Cần " + format(total) + ".")); return 0;
                                 }
                                 long ownOrders = BUY_ORDERS.stream().filter(o -> o.buyerUuid.equals(p.getUuidAsString())).count();
-                                if (ownOrders >= 16) { p.sendMessage(Text.literal("§cBạn chỉ được tạo tối đa 16 đơn ORDER đang hoạt động.")); return 0; }
+                                if (ownOrders >= getOrderLimit(account(p))) { p.sendMessage(Text.literal("§cBạn đã đạt giới hạn slot ORDER (" + getOrderLimit(account(p)) + ").")); return 0; }
                                 BuyOrder order = new BuyOrder(UUID.randomUUID().toString(), Registries.ITEM.getId(item).toString(),
                                     (int)quantity, price, p.getUuidAsString(), p.getName().getString());
                                 a.money = a.money.subtract(total);
@@ -2510,7 +2623,7 @@ public final class KingModeServer implements ModInitializer {
                         return 0;
                     }
                     long activeListings = AUCTION_LISTINGS.stream().filter(x -> x.sellerUuid.equals(p.getUuidAsString())).count();
-                    if (activeListings >= 16) { p.sendMessage(Text.literal("§cBạn chỉ được đăng tối đa 16 món đang bán trên AH.")); return 0; }
+                    if (activeListings >= getAuctionLimit(account(p))) { p.sendMessage(Text.literal("§cBạn đã đạt giới hạn slot AH (" + getAuctionLimit(account(p)) + ").")); return 0; }
                     AuctionListing listing = new AuctionListing(UUID.randomUUID().toString(), itemId.toString(), held.getCount(),
                         listingPrice, p.getUuidAsString(), p.getName().getString(), encodedStack);
                     AUCTION_LISTINGS.add(listing);
@@ -2678,10 +2791,10 @@ public final class KingModeServer implements ModInitializer {
                 return 1;
             }));
             dispatcher.register(guardedLiteral("sethome")
-                .then(CommandManager.argument("slot", LongArgumentType.longArg(1, 6)).executes(ctx -> {
+                .then(CommandManager.argument("slot", LongArgumentType.longArg(1, 12)).executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     long slot = LongArgumentType.getLong(ctx, "slot");
-                    if (slot > 3 + account(p).purchasedBeds) { p.sendMessage(Text.literal("§cBạn cần mua thêm giường trong /shop shard để mở ô nhà này.")); return 0; }
+                    if (slot > getHomeLimit(account(p))) { p.sendMessage(Text.literal("§cBạn cần mua thêm giường trong /shop shard để mở ô nhà này.")); return 0; }
                     account(p).homes.put("home" + slot, new double[]{p.getX(), p.getY(), p.getZ(), p.getYaw(), p.getPitch()});
                     save();
                     p.sendMessage(Text.literal("§aĐã lưu nhà số " + slot + "."));
@@ -2692,16 +2805,17 @@ public final class KingModeServer implements ModInitializer {
                     openHomeMenu(ctx.getSource().getPlayerOrThrow());
                     return 1;
                 })
-                .then(CommandManager.argument("slot", LongArgumentType.longArg(1, 6)).executes(ctx -> {
+                .then(CommandManager.argument("slot", LongArgumentType.longArg(1, 12)).executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     long slot = LongArgumentType.getLong(ctx, "slot");
+                    if (slot > getHomeLimit(account(p))) { p.sendMessage(Text.literal("§cÔ nhà này chưa được mở khóa.")); return 0; }
                     double[] pos = account(p).homes.get("home" + slot);
                     if (pos == null) { p.sendMessage(Text.literal("§cÔ nhà này chưa được lưu.")); return 0; }
                     beginHomeTeleport(p, pos, (int) slot);
                     return 1;
                 })));
             dispatcher.register(guardedLiteral("delhome")
-                .then(CommandManager.argument("slot", LongArgumentType.longArg(1, 3)).executes(ctx -> {
+                .then(CommandManager.argument("slot", LongArgumentType.longArg(1, 12)).executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     long slot = LongArgumentType.getLong(ctx, "slot");
                     if (account(p).homes.remove("home" + slot) == null) return 0;
@@ -2791,6 +2905,7 @@ public final class KingModeServer implements ModInitializer {
             Map.entry("minecraft:ender_chest", java.math.BigInteger.valueOf(25_000)),
             Map.entry("minecraft:shulker_box", java.math.BigInteger.valueOf(15_000)),
             Map.entry("minecraft:experience_bottle", java.math.BigInteger.valueOf(5_000)),
+            Map.entry("minecraft:ender_chest", java.math.BigInteger.valueOf(2_500)),
             // NETHER
             Map.entry("minecraft:blaze_rod", java.math.BigInteger.valueOf(7_000)),
             Map.entry("minecraft:nether_wart", java.math.BigInteger.valueOf(2_000)),
@@ -2874,7 +2989,7 @@ public final class KingModeServer implements ModInitializer {
     private static String shopCategory(String id) {
         String key = id.toLowerCase(java.util.Locale.ROOT);
         if (key.contains("end_crystal") || key.endsWith(":respawn_anchor") || key.endsWith(":ender_eye") || key.endsWith(":magma_cream") || key.endsWith(":obsidian") || key.endsWith(":totem_of_undying") || key.endsWith(":arrow")) return "GEAR";
-        if (key.endsWith(":ender_pearl") || key.endsWith(":golden_apple") || key.endsWith(":experience_bottle") || key.endsWith(":fishing_rod") || key.endsWith(":ender_chest")) return "GEAR";
+        if (key.endsWith(":ender_pearl") || key.endsWith(":golden_apple") || key.endsWith(":experience_bottle") || key.endsWith(":fishing_rod")) return "GEAR";
         if (key.contains("shard")) return "SHARD";
         if (key.contains("nether") || key.contains("blaze") || key.contains("quartz") || key.contains("ancient_debris") || key.contains("crimson") || key.contains("warped") || key.contains("ghast")) return "NETHER";
         if (key.contains("end") || key.contains("ender") || key.contains("shulker") || key.contains("chorus") || key.contains("dragon")) return "END";
