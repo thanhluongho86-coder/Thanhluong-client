@@ -1372,6 +1372,14 @@ public final class KingModeServer implements ModInitializer {
             if (d >= 33 && d <= 35)
                 world.setBlockState(new BlockPos(cx + dx, y - 2, cz + dz), Blocks.STONE_BRICK_STAIRS.getDefaultState());
         }
+        // Tường ranh giới vô hình bao quanh toàn bộ sảnh, không cản tầm nhìn.
+        for (int dx = -36; dx <= 36; dx++) for (int dz = -36; dz <= 36; dz++) {
+            double d = Math.sqrt(dx * dx + dz * dz);
+            if (d >= 35.0 && d <= 36.0) {
+                for (int h = 0; h <= 6; h++)
+                    world.setBlockState(new BlockPos(cx + dx, y + h, cz + dz), Blocks.BARRIER.getDefaultState());
+            }
+        }
         // Bồn cây và cây thông Noel lớn ở giữa.
         for (int dx = -6; dx <= 6; dx++) for (int dz = -6; dz <= 6; dz++) {
             if (dx * dx + dz * dz <= 40)
@@ -1860,11 +1868,16 @@ public final class KingModeServer implements ModInitializer {
                     ServerWorld w=s.getOverworld();
                     java.util.concurrent.ThreadLocalRandom random=java.util.concurrent.ThreadLocalRandom.current();
                     boolean teleported = false;
-                    // Chọn tọa độ ngẫu nhiên trên bản đồ, không giới hạn quanh người chơi.
-                    // Chỉ chấp nhận mặt đất khô, có khoảng trống cho người chơi đứng.
-                    for (int attempt = 0; attempt < 96; attempt++) {
-                        int x = random.nextInt(-10000, 10001);
-                        int z = random.nextInt(-10000, 10001);
+                    // Chỉ kiểm tra chunk đã tải sẵn quanh người chơi. Không gọi getTopY
+                    // trên chunk chưa tải vì có thể kích hoạt tạo chunk hàng loạt và gây lag.
+                    int originChunkX = p.getBlockX() >> 4;
+                    int originChunkZ = p.getBlockZ() >> 4;
+                    for (int attempt = 0; attempt < 256; attempt++) {
+                        int chunkX = originChunkX + random.nextInt(-4, 5);
+                        int chunkZ = originChunkZ + random.nextInt(-4, 5);
+                        if (!w.getChunkManager().isChunkLoaded(chunkX, chunkZ)) continue;
+                        int x = (chunkX << 4) + random.nextInt(16);
+                        int z = (chunkZ << 4) + random.nextInt(16);
                         int y = w.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, x, z);
                         BlockPos feet = new BlockPos(x, y, z);
                         BlockPos head = feet.up();
