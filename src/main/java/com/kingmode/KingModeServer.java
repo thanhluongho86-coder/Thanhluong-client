@@ -623,17 +623,18 @@ public final class KingModeServer implements ModInitializer {
             // Thứ tự GEAR theo ảnh mẫu: 9 vật phẩm trên cùng một hàng.
             String[] gearOrder = {
                 "minecraft:obsidian",
-                "minecraft:nether_star",
-                "minecraft:ender_chest",
+                "minecraft:end_crystal",
+                "minecraft:respawn_anchor",
                 "minecraft:glowstone",
                 "minecraft:totem_of_undying",
                 "minecraft:ender_pearl",
                 "minecraft:golden_apple",
                 "minecraft:experience_bottle",
-                "minecraft:fishing_rod"
+                "minecraft:arrow"
             };
-            if (!SHOP_PRICES.containsKey("minecraft:fishing_rod")) {
-                SHOP_PRICES.put("minecraft:fishing_rod", java.math.BigInteger.valueOf(2_500));
+            // Đảm bảo đủ 9 vật phẩm đúng thứ tự theo yêu cầu; Golden Apple là item thường, không phù phép.
+            if (!SHOP_PRICES.containsKey("minecraft:arrow")) {
+                SHOP_PRICES.put("minecraft:arrow", java.math.BigInteger.valueOf(500));
                 saveMarket();
             }
             entries = new ArrayList<>();
@@ -2810,7 +2811,7 @@ public final class KingModeServer implements ModInitializer {
             Map.entry("minecraft:respawn_anchor", java.math.BigInteger.valueOf(40_000))
         );
         boolean changed = false;
-        if (SHOP_PRICES.remove("minecraft:arrow") != null) changed = true;
+        if (!SHOP_PRICES.containsKey("minecraft:arrow")) { SHOP_PRICES.put("minecraft:arrow", java.math.BigInteger.valueOf(500)); changed = true; }
         if (SHOP_PRICES.remove("minecraft:crying_obsidian") != null) changed = true;
         if (SHOP_PRICES.remove("minecraft:fire_charge") != null) changed = true;
         if (!SHOP_PRICES.containsKey("minecraft:magma_cream")) { SHOP_PRICES.put("minecraft:magma_cream", java.math.BigInteger.valueOf(3_000)); changed = true; }
@@ -2880,7 +2881,7 @@ public final class KingModeServer implements ModInitializer {
 
     private static String shopCategory(String id) {
         String key = id.toLowerCase(java.util.Locale.ROOT);
-        if (key.contains("end_crystal") || key.endsWith(":ender_eye") || key.endsWith(":magma_cream") || key.endsWith(":obsidian") || key.endsWith(":totem_of_undying")) return "GEAR";
+        if (key.contains("end_crystal") || key.endsWith(":respawn_anchor") || key.endsWith(":ender_eye") || key.endsWith(":magma_cream") || key.endsWith(":obsidian") || key.endsWith(":totem_of_undying") || key.endsWith(":arrow")) return "GEAR";
         if (key.endsWith(":ender_pearl") || key.endsWith(":golden_apple") || key.endsWith(":experience_bottle") || key.endsWith(":fishing_rod") || key.endsWith(":ender_chest")) return "GEAR";
         if (key.contains("shard")) return "SHARD";
         if (key.contains("nether") || key.contains("blaze") || key.contains("quartz") || key.contains("ancient_debris") || key.contains("crimson") || key.contains("warped") || key.contains("ghast")) return "NETHER";
