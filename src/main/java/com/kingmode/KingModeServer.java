@@ -1854,35 +1854,37 @@ public final class KingModeServer implements ModInitializer {
             while (rtpIterator.hasNext()) {
                 Map.Entry<UUID, PendingRtp> e = rtpIterator.next(); ServerPlayerEntity p = s.getPlayerManager().getPlayer(e.getKey()); PendingRtp pending=e.getValue();
                 if (p==null) { rtpIterator.remove(); continue; }
-                if (p.squaredDistanceTo(pending.x,pending.y,pending.z)>0.04 || !p.isOnGround() || p.getEntityWorld()!=s.getOverworld()) { rtpIterator.remove(); p.sendMessage(Text.literal("§cRTP đã hủy vì bạn di chuyển hoặc rời mặt đất.")); continue; }
+                if (p.squaredDistanceTo(pending.x,pending.y,pending.z)>0.04 || p.getEntityWorld()!=s.getOverworld()) { rtpIterator.remove(); p.sendMessage(Text.literal("§cRTP đã hủy vì bạn di chuyển hoặc đổi thế giới.")); continue; }
                 if (--pending.ticks<=0) {
                     rtpIterator.remove();
                     ServerWorld w=s.getOverworld();
                     java.util.concurrent.ThreadLocalRandom random=java.util.concurrent.ThreadLocalRandom.current();
                     boolean teleported = false;
-                    // Chỉ xét chunk đang được tải sẵn quanh người chơi; tuyệt đối không yêu cầu tải chunk mới.
-                    int originChunkX = p.getBlockX() >> 4;
-                    int originChunkZ = p.getBlockZ() >> 4;
-                    for (int attempt = 0; attempt < 48; attempt++) {
-                        int chunkX = originChunkX + random.nextInt(-7, 8);
-                        int chunkZ = originChunkZ + random.nextInt(-7, 8);
-                        if (!w.getChunkManager().isChunkLoaded(chunkX, chunkZ)) continue;
-                        int x = (chunkX << 4) + random.nextInt(16);
-                        int z = (chunkZ << 4) + random.nextInt(16);
-                        int y = w.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z);
+                    // Chọn tọa độ ngẫu nhiên trên bản đồ, không giới hạn quanh người chơi.
+                    // Chỉ chấp nhận mặt đất khô, có khoảng trống cho người chơi đứng.
+                    for (int attempt = 0; attempt < 96; attempt++) {
+                        int x = random.nextInt(-10000, 10001);
+                        int z = random.nextInt(-10000, 10001);
+                        int y = w.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, x, z);
                         BlockPos feet = new BlockPos(x, y, z);
                         BlockPos head = feet.up();
                         BlockPos ground = feet.down();
+                        net.minecraft.block.BlockState groundState = w.getBlockState(ground);
                         if (w.getBlockState(feet).isAir() && w.getBlockState(head).isAir()
                                 && w.getFluidState(feet).isEmpty() && w.getFluidState(head).isEmpty()
-                                && !w.getBlockState(ground).isAir() && w.getFluidState(ground).isEmpty()) {
+                                && w.getFluidState(ground).isEmpty()
+                                && groundState.isSolidBlock(w, ground)
+                                && !groundState.isOf(Blocks.MAGMA_BLOCK)
+                                && !groundState.isOf(Blocks.CACTUS)
+                                && !groundState.isOf(Blocks.CAMPFIRE)
+                                && !groundState.isOf(Blocks.SOUL_CAMPFIRE)) {
                             p.teleport(w, x + 0.5, y, z + 0.5, java.util.Set.of(), p.getYaw(), p.getPitch(), false);
-                            p.sendMessage(Text.literal("§aRTP hoàn tất! Đã chọn vị trí trong khu vực chunk đang tải."));
+                            p.sendMessage(Text.literal("§aRTP hoàn tất! Bạn đã được dịch chuyển đến một vị trí đất liền ngẫu nhiên."));
                             teleported = true;
                             break;
                         }
                     }
-                    if (!teleported) p.sendMessage(Text.literal("§cChưa tìm được vị trí phù hợp trong chunk đang tải. Hãy di chuyển tới khu vực khác rồi thử lại."));
+                    if (!teleported) p.sendMessage(Text.literal("§cChưa tìm được bề mặt đất liền an toàn. Hãy thử /rtp lại."));
                 }
                 else if (pending.ticks%20==0) p.sendMessage(Text.literal("§eRTP sau "+(pending.ticks/20)+" giây..."));
             }
