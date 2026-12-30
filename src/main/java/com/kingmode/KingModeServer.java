@@ -1868,36 +1868,13 @@ public final class KingModeServer implements ModInitializer {
                     ServerWorld w=s.getOverworld();
                     java.util.concurrent.ThreadLocalRandom random=java.util.concurrent.ThreadLocalRandom.current();
                     boolean teleported = false;
-                    // Chỉ kiểm tra chunk đã tải sẵn quanh người chơi. Không gọi getTopY
-                    // trên chunk chưa tải vì có thể kích hoạt tạo chunk hàng loạt và gây lag.
-                    int originChunkX = p.getBlockX() >> 4;
-                    int originChunkZ = p.getBlockZ() >> 4;
-                    for (int attempt = 0; attempt < 256; attempt++) {
-                        int chunkX = originChunkX + random.nextInt(-4, 5);
-                        int chunkZ = originChunkZ + random.nextInt(-4, 5);
-                        if (!w.getChunkManager().isChunkLoaded(chunkX, chunkZ)) continue;
-                        int x = (chunkX << 4) + random.nextInt(16);
-                        int z = (chunkZ << 4) + random.nextInt(16);
-                        int y = w.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, x, z);
-                        BlockPos feet = new BlockPos(x, y, z);
-                        BlockPos head = feet.up();
-                        BlockPos ground = feet.down();
-                        net.minecraft.block.BlockState groundState = w.getBlockState(ground);
-                        if (w.getBlockState(feet).isAir() && w.getBlockState(head).isAir()
-                                && w.getFluidState(feet).isEmpty() && w.getFluidState(head).isEmpty()
-                                && w.getFluidState(ground).isEmpty()
-                                && groundState.isSolidBlock(w, ground)
-                                && !groundState.isOf(Blocks.MAGMA_BLOCK)
-                                && !groundState.isOf(Blocks.CACTUS)
-                                && !groundState.isOf(Blocks.CAMPFIRE)
-                                && !groundState.isOf(Blocks.SOUL_CAMPFIRE)) {
-                            p.teleport(w, x + 0.5, y, z + 0.5, java.util.Set.of(), p.getYaw(), p.getPitch(), false);
-                            p.sendMessage(Text.literal("§aRTP hoàn tất! Bạn đã được dịch chuyển đến một vị trí đất liền ngẫu nhiên."));
-                            teleported = true;
-                            break;
-                        }
-                    }
-                    if (!teleported) p.sendMessage(Text.literal("§cChưa tìm được bề mặt đất liền an toàn. Hãy thử /rtp lại."));
+                    // Chọn một tọa độ hoàn toàn ngẫu nhiên, không giới hạn vào chunk đã tải.
+                    // Chỉ tạo/tải đúng một chunk đích sau khi hết đếm ngược; không dò nhiều vị trí.
+                    int x = random.nextInt(-10000, 10001);
+                    int z = random.nextInt(-10000, 10001);
+                    int y = w.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z);
+                    p.teleport(w, x + 0.5, y + 1.0, z + 0.5, java.util.Set.of(), p.getYaw(), p.getPitch(), false);
+                    p.sendMessage(Text.literal("§aRTP hoàn tất! Đã dịch chuyển đến tọa độ ngẫu nhiên."));
                 }
                 else if (pending.ticks%20==0) p.sendMessage(Text.literal("§eRTP sau "+(pending.ticks/20)+" giây..."));
             }
