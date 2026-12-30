@@ -1928,12 +1928,17 @@ public final class KingModeServer implements ModInitializer {
                     int x = random.nextInt(-10000, 10001);
                     int z = random.nextInt(-10000, 10001);
                     boolean teleported = false;
-                    for (int attempt = 0; attempt < 12 && !teleported; attempt++) {
-                        int x = random.nextInt(-10000, 10001);
-                        int z = random.nextInt(-10000, 10001);
-                        w.getChunk(x >> 4, z >> 4);
+                    // Generate exactly one destination chunk, then test its 256 columns locally.
+                    int chunkX = random.nextInt(-625, 626);
+                    int chunkZ = random.nextInt(-625, 626);
+                    w.getChunk(chunkX, chunkZ);
+                    int start = random.nextInt(256);
+                    for (int offset = 0; offset < 256 && !teleported; offset++) {
+                        int column = (start + offset) & 255;
+                        int x = (chunkX << 4) + (column & 15);
+                        int z = (chunkZ << 4) + (column >> 4);
                         int top = w.getTopY(Heightmap.Type.WORLD_SURFACE, x, z);
-                        for (int y = Math.min(top, w.getTopY() - 2); y >= w.getBottomY() + 1 && y > top - 24; y--) {
+                        for (int y = Math.min(top, w.getTopY() - 2); y >= w.getBottomY() + 1 && y > top - 16; y--) {
                             BlockPos feet = new BlockPos(x, y, z), head = feet.up(), floor = feet.down();
                             if (!w.getBlockState(floor).isSolidBlock(w, floor)) continue;
                             if (!w.getBlockState(feet).getCollisionShape(w, feet).isEmpty()
@@ -2906,7 +2911,6 @@ public final class KingModeServer implements ModInitializer {
             Map.entry("minecraft:ender_chest", java.math.BigInteger.valueOf(25_000)),
             Map.entry("minecraft:shulker_box", java.math.BigInteger.valueOf(15_000)),
             Map.entry("minecraft:experience_bottle", java.math.BigInteger.valueOf(5_000)),
-            Map.entry("minecraft:ender_chest", java.math.BigInteger.valueOf(2_500)),
             // NETHER
             Map.entry("minecraft:blaze_rod", java.math.BigInteger.valueOf(7_000)),
             Map.entry("minecraft:nether_wart", java.math.BigInteger.valueOf(2_000)),
