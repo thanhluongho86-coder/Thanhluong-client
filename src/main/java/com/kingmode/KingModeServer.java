@@ -42,6 +42,7 @@ import java.util.function.IntConsumer;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 import net.minecraft.scoreboard.Scoreboard;
+import net.minecraft.scoreboard.Team;
 import net.minecraft.scoreboard.ScoreboardCriterion;
 import net.minecraft.scoreboard.ScoreboardObjective;
 import net.minecraft.scoreboard.ScoreboardDisplaySlot;
@@ -1627,10 +1628,17 @@ public final class KingModeServer implements ModInitializer {
     }
     private static void updatePlayerRankDisplay(ServerPlayerEntity player) {
         Account a = account(player);
-        player.setPlayerListName(Text.literal(rankPrefix(a) + player.getName().getString()));
-        player.setPlayerListOrder("Admin".equalsIgnoreCase(a.rank) ? 0 :
-            "MVP".equalsIgnoreCase(a.rank) ? 1 : "VIP+".equalsIgnoreCase(a.rank) ? 2 :
-            "VIP".equalsIgnoreCase(a.rank) ? 3 : 100);
+        Scoreboard board = player.getServer().getScoreboard();
+        String group = "Admin".equalsIgnoreCase(a.rank) ? "00_admin" :
+            "MVP".equalsIgnoreCase(a.rank) ? "01_mvp" :
+            "VIP+".equalsIgnoreCase(a.rank) ? "02_vipplus" :
+            "VIP".equalsIgnoreCase(a.rank) ? "03_vip" : "99_default";
+        String teamName = "km_" + group;
+        Team team = board.getTeam(teamName);
+        if (team == null) team = board.addTeam(teamName);
+        team.setPrefix(Text.literal(rankPrefix(a)));
+        board.addScoreHolderToTeam(player.getName().getString(), team);
+        player.setCustomNameVisible(false);
     }
 
     private static Account account(ServerPlayerEntity player) {
@@ -1922,11 +1930,7 @@ public final class KingModeServer implements ModInitializer {
                     rtpIterator.remove();
                     ServerWorld w=s.getOverworld();
                     java.util.concurrent.ThreadLocalRandom random=java.util.concurrent.ThreadLocalRandom.current();
-                    boolean teleported = false;
-                    // Chọn một tọa độ hoàn toàn ngẫu nhiên, không giới hạn vào chunk đã tải.
-                    // Chỉ tạo/tải đúng một chunk đích sau khi hết đếm ngược; không dò nhiều vị trí.
-                    int x = random.nextInt(-10000, 10001);
-                    int z = random.nextInt(-10000, 10001);
+                    // Tạo/tải một chunk đích ngẫu nhiên rồi tìm cột có nền chắc chắn.
                     boolean teleported = false;
                     // Generate exactly one destination chunk, then test its 256 columns locally.
                     int chunkX = random.nextInt(-625, 626);
@@ -1935,18 +1939,18 @@ public final class KingModeServer implements ModInitializer {
                     int start = random.nextInt(256);
                     for (int offset = 0; offset < 256 && !teleported; offset++) {
                         int column = (start + offset) & 255;
-                        int x = (chunkX << 4) + (column & 15);
-                        int z = (chunkZ << 4) + (column >> 4);
-                        int top = w.getTopY(Heightmap.Type.WORLD_SURFACE, x, z);
-                        for (int y = Math.min(top, w.getTopY() - 2); y >= w.getBottomY() + 1 && y > top - 16; y--) {
-                            BlockPos feet = new BlockPos(x, y, z), head = feet.up(), floor = feet.down();
+                        int destX = (chunkX << 4) + (column & 15);
+                        int destZ = (chunkZ << 4) + (column >> 4);
+                        int top = w.getTopY(Heightmap.Type.WORLD_SURFACE, destX, destZ);
+                        for (int y = Math.min(top, w.getBottomY() + w.getHeight() - 2); y >= w.getBottomY() + 1 && y > top - 16; y--) {
+                            BlockPos feet = new BlockPos(destX, y, destZ), head = feet.up(), floor = feet.down();
                             if (!w.getBlockState(floor).isSolidBlock(w, floor)) continue;
                             if (!w.getBlockState(feet).getCollisionShape(w, feet).isEmpty()
                                     || !w.getBlockState(head).getCollisionShape(w, head).isEmpty()) continue;
                             if (!w.getFluidState(feet).isEmpty() || !w.getFluidState(head).isEmpty()) continue;
                             if (w.getBlockState(floor).isOf(Blocks.MAGMA_BLOCK) || w.getBlockState(floor).isOf(Blocks.CACTUS)
                                     || w.getBlockState(floor).isOf(Blocks.CAMPFIRE) || w.getBlockState(floor).isOf(Blocks.SOUL_CAMPFIRE)) continue;
-                            p.teleport(w, x + 0.5, y, z + 0.5, java.util.Set.of(), p.getYaw(), p.getPitch(), false);
+                            p.teleport(w, destX + 0.5, y, destZ + 0.5, java.util.Set.of(), p.getYaw(), p.getPitch(), false);
                             teleported = true; break;
                         }
                     }
