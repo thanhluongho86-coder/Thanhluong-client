@@ -1628,7 +1628,7 @@ public final class KingModeServer implements ModInitializer {
     }
     private static void updatePlayerRankDisplay(ServerPlayerEntity player) {
         Account a = account(player);
-        Scoreboard board = player.getServer().getScoreboard();
+        Scoreboard board = server.getScoreboard();
         String group = "Admin".equalsIgnoreCase(a.rank) ? "00_admin" :
             "MVP".equalsIgnoreCase(a.rank) ? "01_mvp" :
             "VIP+".equalsIgnoreCase(a.rank) ? "02_vipplus" :
