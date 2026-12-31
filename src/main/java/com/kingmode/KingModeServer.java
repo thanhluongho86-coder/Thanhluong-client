@@ -19,6 +19,7 @@ import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.inventory.Inventory;
 import net.minecraft.world.GameMode;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.entity.event.v1.EntityDropItemCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -385,14 +386,15 @@ public final class KingModeServer implements ModInitializer {
             ServerWorld world = currentServer.getWorld(RegistryKey.of(RegistryKeys.WORLD, id));
             if (world == null || !world.getBlockState(BlockPos.fromLong(record.pos)).isOf(Blocks.SPAWNER)) continue;
             if (record.contents == null) record.contents = new ConcurrentHashMap<>();
-            int amount = 2 + CAGE_RANDOM.nextInt(4);
+            int totalCages = 1 + Math.max(0, record.storedCages);
+            int amount = (2 + CAGE_RANDOM.nextInt(4)) * totalCages;
             for (int i = 0; i < amount; i++) {
                 Item item = cageDropForType(record.type);
                 if (item == Items.AIR) continue;
                 String itemId = Registries.ITEM.getId(item).toString();
                 Integer count = record.contents.get(itemId);
                 if (count == null && record.contents.size() >= 26) continue;
-                if (count == null || count < 64) record.contents.put(itemId, count == null ? 1 : count + 1);
+                record.contents.put(itemId, count == null ? 1 : count + 1);
             }
         }
     }
@@ -1772,6 +1774,11 @@ public final class KingModeServer implements ModInitializer {
                     && isInsideLobbyProtection(attacker.getEntityWorld(), attacker.getBlockPos())) return false;
             return true;
         });
+        EntityDropItemCallback.EVENT.register((entity, itemEntity) -> {
+            if (entity instanceof ServerPlayerEntity player
+                    && isInsideLobbyProtection(player.getEntityWorld(), player.getBlockPos())) return ActionResult.FAIL;
+            return ActionResult.PASS;
+        });
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
             if (world.isClient() || hand != Hand.MAIN_HAND || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
             BlockPos clickedPos = hit.getBlockPos();
@@ -1798,7 +1805,7 @@ public final class KingModeServer implements ModInitializer {
             String type = cageTypeFromStack(held);
             if (type.isEmpty()) return ActionResult.PASS;
             BlockPos placePos = hit.getBlockPos().offset(hit.getSide());
-            if (isInsideLoginProtection(world, placePos)) return ActionResult.FAIL;
+            if (isInsideLoginProtection(world, placePos) || isInsideLobbyProtection(world, placePos)) return ActionResult.FAIL;
             if (!world.getBlockState(placePos).isAir()) {
                 serverPlayer.sendMessage(Text.literal("§cKhông có chỗ trống để đặt lồng."));
                 return ActionResult.FAIL;
@@ -1854,11 +1861,17 @@ public final class KingModeServer implements ModInitializer {
             CageRecord record = CAGES.remove(cageKey(world.getRegistryKey().getValue().toString(), pos));
             if (record == null) return ActionResult.PASS;
             world.breakBlock(pos, false);
-            ItemStack recovered = new ItemStack(Items.SPAWNER);
-            recovered.set(DataComponentTypes.CUSTOM_NAME, Text.literal(cageDisplayName(record.type)));
-            if (!serverPlayer.getInventory().insertStack(recovered)) serverPlayer.dropItem(recovered, false);
+            int cagesToReturn = 1 + Math.max(0, record.storedCages);
+            while (cagesToReturn > 0) {
+                int batch = Math.min(64, cagesToReturn);
+                ItemStack recovered = new ItemStack(Items.SPAWNER, batch);
+                recovered.set(DataComponentTypes.CUSTOM_NAME, Text.literal(cageDisplayName(record.type)));
+                serverPlayer.getInventory().insertStack(recovered);
+                if (!recovered.isEmpty()) serverPlayer.dropItem(recovered, false);
+                cagesToReturn -= batch;
+            }
             saveCages();
-            serverPlayer.sendMessage(Text.literal("§aĐã thu hồi lồng " + record.type + "."));
+            serverPlayer.sendMessage(Text.literal("§aĐã thu hồi toàn bộ " + (1 + Math.max(0, record.storedCages)) + " lồng " + record.type + "."));
             return ActionResult.SUCCESS;
         });
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadEventShop(); loadMarket(); loadCages(); seedDefaultShopPrices(); buildLobby(s.getOverworld()); });
