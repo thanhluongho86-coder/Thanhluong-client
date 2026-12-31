@@ -19,7 +19,6 @@ import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.inventory.Inventory;
 import net.minecraft.world.GameMode;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
-import net.fabricmc.fabric.api.entity.event.v1.EntityDropItemCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -1774,11 +1773,6 @@ public final class KingModeServer implements ModInitializer {
                     && isInsideLobbyProtection(attacker.getEntityWorld(), attacker.getBlockPos())) return false;
             return true;
         });
-        EntityDropItemCallback.EVENT.register((entity, itemEntity) -> {
-            if (entity instanceof ServerPlayerEntity player
-                    && isInsideLobbyProtection(player.getEntityWorld(), player.getBlockPos())) return ActionResult.FAIL;
-            return ActionResult.PASS;
-        });
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
             if (world.isClient() || hand != Hand.MAIN_HAND || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
             BlockPos clickedPos = hit.getBlockPos();
@@ -1934,6 +1928,11 @@ public final class KingModeServer implements ModInitializer {
                     entity -> isInsideLobbyProtection(overworld, entity.getBlockPos()))) crystal.discard();
             for (ItemEntity dropped : overworld.getEntitiesByClass(ItemEntity.class, lobbyProtectionBox,
                     item -> isInsideLobbyProtection(overworld, item.getBlockPos()))) {
+                // Block player-thrown items in the lobby while preserving naturally dropped items.
+                if (dropped.getOwner() instanceof PlayerEntity) {
+                    dropped.discard();
+                    continue;
+                }
                 dropped.age = 0;
                 dropped.setPickupDelay(0);
             }
