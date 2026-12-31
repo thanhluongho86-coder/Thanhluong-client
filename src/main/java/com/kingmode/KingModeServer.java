@@ -348,7 +348,7 @@ public final class KingModeServer implements ModInitializer {
         List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
         int shown = 0;
         if (record.contents == null) record.contents = new ConcurrentHashMap<>();
-        // Reserve the bottom row for inventory-wide actions; cage contents stay in the top 20 slots.
+        // Bottom row actions operate only on this cage's stored contents.
         for (Map.Entry<String, Integer> entry : record.contents.entrySet()) {
             if (shown >= 20 || entry.getValue() == null || entry.getValue() <= 0) continue;
             Identifier id = Identifier.tryParse(entry.getKey());
@@ -368,10 +368,10 @@ public final class KingModeServer implements ModInitializer {
         icons.set(23, menuIcon(Items.HOPPER, "§aBÁN TẤT CẢ VẬT PHẨM §8(giữ lồng spawn)"));
         openMenu(player, "§6" + cageDisplayName(record.type), 3, icons, slot -> {
             if (slot == 21) {
-                dropAllNonCageItems(player);
+                dropAllCageContents(player, world, pos, record);
                 openCageContents(player, world, pos, record);
             } else if (slot == 23) {
-                sellAllItems(player);
+                sellAllCageContents(player, record);
                 openCageContents(player, world, pos, record);
             }
         });
@@ -1263,37 +1263,61 @@ public final class KingModeServer implements ModInitializer {
             : "§aĐã vứt " + droppedItems + " vật phẩm (" + droppedStacks + " stack). Lồng spawn được giữ nguyên."));
     }
 
-    private static void sellAllItems(ServerPlayerEntity player) {
+    private static void dropAllCageContents(ServerPlayerEntity player, World world, BlockPos pos, CageRecord record) {
+        if (record.contents == null || record.contents.isEmpty()) {
+            player.sendMessage(Text.literal("§eLồng spawn hiện không có vật phẩm để vứt."));
+            return;
+        }
+        int totalItems = 0;
+        for (Map.Entry<String, Integer> entry : new ArrayList<>(record.contents.entrySet())) {
+            if (entry.getValue() == null || entry.getValue() <= 0) continue;
+            Identifier id = Identifier.tryParse(entry.getKey());
+            Item item = id == null ? Items.AIR : Registries.ITEM.get(id);
+            if (item == Items.AIR) continue;
+            int remaining = entry.getValue();
+            while (remaining > 0) {
+                int amount = Math.min(item.getMaxCount(), remaining);
+                world.spawnEntity(new ItemEntity(world, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, new ItemStack(item, amount)));
+                totalItems += amount;
+                remaining -= amount;
+            }
+            record.contents.remove(entry.getKey());
+        }
+        saveCages();
+        player.sendMessage(Text.literal("§aĐã vứt " + totalItems + " vật phẩm từ kho lồng spawn. Túi đồ và lồng spawn được giữ nguyên."));
+    }
+
+    private static void sellAllCageContents(ServerPlayerEntity player, CageRecord record) {
+        if (record.contents == null || record.contents.isEmpty()) {
+            player.sendMessage(Text.literal("§eLồng spawn hiện không có vật phẩm để bán."));
+            return;
+        }
         java.math.BigInteger total = java.math.BigInteger.ZERO;
-        int soldStacks = 0;
         int soldItems = 0;
-        List<ItemStack> rollback = new ArrayList<>();
-        for (int slot = 0; slot < player.getInventory().size(); slot++) {
-            ItemStack stack = player.getInventory().getStack(slot);
-            if (stack.isEmpty() || isKingModeCageStack(stack)) continue;
-            java.math.BigInteger unit = getSellUnitPrice(stack);
+        for (Map.Entry<String, Integer> entry : record.contents.entrySet()) {
+            if (entry.getValue() == null || entry.getValue() <= 0) continue;
+            Identifier id = Identifier.tryParse(entry.getKey());
+            Item item = id == null ? Items.AIR : Registries.ITEM.get(id);
+            if (item == Items.AIR) continue;
+            java.math.BigInteger unit = getSellUnitPrice(new ItemStack(item));
             if (unit == null || unit.signum() <= 0) continue;
-            int count = stack.getCount();
-            total = total.add(unit.multiply(java.math.BigInteger.valueOf(count)));
-            soldStacks++;
-            soldItems += count;
-            rollback.add(stack.copy());
-            stack.setCount(0);
+            total = total.add(unit.multiply(java.math.BigInteger.valueOf(entry.getValue())));
+            soldItems += entry.getValue();
         }
         if (soldItems == 0) {
-            player.sendMessage(Text.literal("§eKhông có vật phẩm hợp lệ để bán."));
+            player.sendMessage(Text.literal("§eKho lồng không có vật phẩm hợp lệ để bán."));
             return;
         }
         Account a = account(player);
         a.money = a.money.add(total);
         if (!save()) {
             a.money = a.money.subtract(total);
-            for (ItemStack stack : rollback) player.getInventory().insertStack(stack.copy());
-            player.sendMessage(Text.literal("§cKhông lưu được giao dịch; đã hoàn tác."));
+            player.sendMessage(Text.literal("§cKhông lưu được giao dịch; vật phẩm trong lồng vẫn được giữ."));
             return;
         }
-        player.sendMessage(Text.literal("§aĐã bán tất cả: " + soldItems + " vật phẩm (" + soldStacks
-            + " stack), nhận " + format(total) + "."));
+        record.contents.clear();
+        saveCages();
+        player.sendMessage(Text.literal("§aĐã bán " + soldItems + " vật phẩm trong kho lồng spawn, nhận " + format(total) + ". Túi đồ và lồng spawn không bị ảnh hưởng."));
     }
 
     private static void openTeamMenu(ServerPlayerEntity player) {
