@@ -348,8 +348,9 @@ public final class KingModeServer implements ModInitializer {
         List<ItemStack> icons = new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
         int shown = 0;
         if (record.contents == null) record.contents = new ConcurrentHashMap<>();
+        // Reserve the bottom row for inventory-wide actions; cage contents stay in the top 20 slots.
         for (Map.Entry<String, Integer> entry : record.contents.entrySet()) {
-            if (shown >= 26 || entry.getValue() == null || entry.getValue() <= 0) continue;
+            if (shown >= 20 || entry.getValue() == null || entry.getValue() <= 0) continue;
             Identifier id = Identifier.tryParse(entry.getKey());
             Item item = id == null ? Items.AIR : Registries.ITEM.get(id);
             if (item == Items.AIR) continue;
@@ -357,13 +358,23 @@ public final class KingModeServer implements ModInitializer {
             view.set(DataComponentTypes.CUSTOM_NAME, Text.literal("§e" + view.getName().getString() + " §8x" + entry.getValue()));
             icons.set(shown++, view);
         }
-        if (record.storedCages > 0 && shown < 27) {
+        if (record.storedCages > 0 && shown < 20) {
             ItemStack stored = new ItemStack(Items.SPAWNER, Math.min(64, record.storedCages));
             stored.set(DataComponentTypes.CUSTOM_NAME, Text.literal(cageDisplayName(record.type) + " §8x" + record.storedCages));
             icons.set(shown++, stored);
         }
-        if (shown == 0) icons.set(13, menuIcon(Items.BARRIER, "§7Lồng chưa có vật phẩm."));
-        openMenu(player, "§6" + cageDisplayName(record.type), 3, icons, slot -> {});
+        if (shown == 0) icons.set(4, menuIcon(Items.BARRIER, "§7Lồng chưa có vật phẩm."));
+        icons.set(21, menuIcon(Items.DROPPER, "§eVỨT TẤT CẢ VẬT PHẨM §8(giữ lồng spawn)"));
+        icons.set(23, menuIcon(Items.HOPPER, "§aBÁN TẤT CẢ VẬT PHẨM §8(giữ lồng spawn)"));
+        openMenu(player, "§6" + cageDisplayName(record.type), 3, icons, slot -> {
+            if (slot == 21) {
+                dropAllNonCageItems(player);
+                openCageContents(player, world, pos, record);
+            } else if (slot == 23) {
+                sellAllItems(player);
+                openCageContents(player, world, pos, record);
+            }
+        });
     }
 
     private static Item cageDropForType(String type) {
@@ -1171,13 +1182,9 @@ public final class KingModeServer implements ModInitializer {
                 + " §8| §e" + format(unitPrice.multiply(java.math.BigInteger.valueOf(stack.getCount())))));
             icons.add(icon);
         }
-        while (icons.size() < 52) icons.add(ItemStack.EMPTY);
-        icons.add(menuIcon(Items.DROPPER, "§e[VỨT TẤT CẢ ITEM] §8- §fGiữ nguyên lồng spawn"));
-        icons.add(menuIcon(Items.HOPPER, "§c[BÁN TẤT CẢ ITEM] §8- §fGiữ nguyên lồng spawn"));
-        if (inventorySlots.isEmpty()) player.sendMessage(Text.literal("§eKhông có vật phẩm nào có thể bán. Lồng spawn được giữ nguyên."));
+        while (icons.size() < 54) icons.add(ItemStack.EMPTY);
+        if (inventorySlots.isEmpty()) player.sendMessage(Text.literal("§eKhông có vật phẩm nào có thể bán."));
         openMenu(player, "§6§lKINGMODE §8- §fSELL", 6, icons, slot -> {
-            if (slot == 52) { dropAllNonCageItems(player); return; }
-            if (slot == 53) { sellAllItems(player); return; }
             if (slot < 0 || slot >= inventorySlots.size()) return;
             ItemStack held = player.getInventory().getStack(inventorySlots.get(slot));
             if (held.isEmpty()) { player.sendMessage(Text.literal("§cVật phẩm không còn trong túi đồ.")); return; }
@@ -1254,7 +1261,6 @@ public final class KingModeServer implements ModInitializer {
         player.sendMessage(Text.literal(droppedItems == 0
             ? "§eKhông có vật phẩm nào để vứt. Lồng spawn vẫn được giữ nguyên."
             : "§aĐã vứt " + droppedItems + " vật phẩm (" + droppedStacks + " stack). Lồng spawn được giữ nguyên."));
-        openSellMenu(player);
     }
 
     private static void sellAllItems(ServerPlayerEntity player) {
@@ -1288,7 +1294,6 @@ public final class KingModeServer implements ModInitializer {
         }
         player.sendMessage(Text.literal("§aĐã bán tất cả: " + soldItems + " vật phẩm (" + soldStacks
             + " stack), nhận " + format(total) + "."));
-        openSellMenu(player);
     }
 
     private static void openTeamMenu(ServerPlayerEntity player) {
@@ -1542,6 +1547,23 @@ public final class KingModeServer implements ModInitializer {
             int px = cx - 15 + (i % 6) * 6, pz = cz + 15 + (i / 6) * 5;
             world.setBlockState(new BlockPos(px, y, pz), Blocks.RED_WOOL.getDefaultState());
             world.setBlockState(new BlockPos(px, y + 1, pz), Blocks.YELLOW_WOOL.getDefaultState());
+        }
+        // Recreate the SMP villager on the plaza floor (not above the lobby).
+        Box npcArea = new Box(cx - 40, y - 12, cz - 40, cx + 40, y + 35, cz + 40);
+        for (VillagerEntity oldNpc : world.getEntitiesByClass(VillagerEntity.class, npcArea,
+                v -> v.getCustomName() != null && v.getCustomName().getString().contains("NPC SMP"))) {
+            oldNpc.discard();
+        }
+        VillagerEntity smpNpc = EntityType.VILLAGER.create(world, SpawnReason.COMMAND);
+        if (smpNpc != null) {
+            smpNpc.refreshPositionAndAngles(cx + 4.5, y, cz + 18.5, 180.0F, 0.0F);
+            smpNpc.setCustomName(Text.literal("§a§lNPC SMP §e(click để vào)"));
+            smpNpc.setCustomNameVisible(true);
+            smpNpc.setAiDisabled(true);
+            smpNpc.setInvulnerable(true);
+            smpNpc.setSilent(true);
+            smpNpc.setPersistent();
+            world.spawnEntity(smpNpc);
         }
     }
 
