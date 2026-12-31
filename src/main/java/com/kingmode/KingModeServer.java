@@ -1151,29 +1151,31 @@ public final class KingModeServer implements ModInitializer {
         player.sendMessage(Text.literal("§eĐang dịch chuyển về nhà " + home + " trong 5 giây. Đừng di chuyển!"));
     }
 
+    private static boolean isKingModeCageStack(ItemStack stack) {
+        return stack != null && !stack.isEmpty() && !cageTypeFromStack(stack).isEmpty();
+    }
+
     private static void openSellMenu(ServerPlayerEntity player) {
         List<Integer> inventorySlots = new ArrayList<>();
         List<ItemStack> icons = new ArrayList<>();
         for (int slot = 0; slot < player.getInventory().size() && icons.size() < 45; slot++) {
             ItemStack stack = player.getInventory().getStack(slot);
-            if (stack.isEmpty()) continue;
+            if (stack.isEmpty() || isKingModeCageStack(stack)) continue;
             String itemId = Registries.ITEM.getId(stack.getItem()).toString();
             java.math.BigInteger unitPrice = getSellUnitPrice(stack);
             if (unitPrice == null || unitPrice.signum() <= 0) continue;
             inventorySlots.add(slot);
             ItemStack icon = stack.copy();
             icon.set(DataComponentTypes.CUSTOM_NAME, Text.literal("§aBán " + stack.getCount() + "x " + itemId
-                + " §8| §e" + format(unitPrice.multiply(java.math.BigInteger.valueOf(stack.getCount()))) + ""));
+                + " §8| §e" + format(unitPrice.multiply(java.math.BigInteger.valueOf(stack.getCount())))));
             icons.add(icon);
         }
-        if (icons.isEmpty()) {
-            openMenu(player, "§6§lKINGMODE §8- §fSELL", 6, Collections.emptyList(), slot -> {});
-            player.sendMessage(Text.literal("§eTúi đồ không có vật phẩm nào được hệ thống thu mua."));
-            return;
-        }
-        while (icons.size() < 53) icons.add(ItemStack.EMPTY);
-        icons.add(menuIcon(Items.HOPPER, "§c[BÁN TẤT CẢ VẬT PHẨM] §8- §eBán mọi món hệ thống thu mua"));
+        while (icons.size() < 52) icons.add(ItemStack.EMPTY);
+        icons.add(menuIcon(Items.DROPPER, "§e[VỨT TẤT CẢ ITEM] §8- §fGiữ nguyên lồng spawn"));
+        icons.add(menuIcon(Items.HOPPER, "§c[BÁN TẤT CẢ ITEM] §8- §fGiữ nguyên lồng spawn"));
+        if (inventorySlots.isEmpty()) player.sendMessage(Text.literal("§eKhông có vật phẩm nào có thể bán. Lồng spawn được giữ nguyên."));
         openMenu(player, "§6§lKINGMODE §8- §fSELL", 6, icons, slot -> {
+            if (slot == 52) { dropAllNonCageItems(player); return; }
             if (slot == 53) { sellAllItems(player); return; }
             if (slot < 0 || slot >= inventorySlots.size()) return;
             ItemStack held = player.getInventory().getStack(inventorySlots.get(slot));
@@ -1234,6 +1236,26 @@ public final class KingModeServer implements ModInitializer {
         openOrderMenu(player);
     }
 
+    private static void dropAllNonCageItems(ServerPlayerEntity player) {
+        int droppedStacks = 0;
+        int droppedItems = 0;
+        for (int slot = 0; slot < player.getInventory().size(); slot++) {
+            ItemStack stack = player.getInventory().getStack(slot);
+            if (stack.isEmpty() || isKingModeCageStack(stack)) continue;
+            ItemStack dropped = stack.copy();
+            int count = dropped.getCount();
+            stack.setCount(0);
+            player.dropItem(dropped, false);
+            droppedStacks++;
+            droppedItems += count;
+        }
+        player.getInventory().markDirty();
+        player.sendMessage(Text.literal(droppedItems == 0
+            ? "§eKhông có vật phẩm nào để vứt. Lồng spawn vẫn được giữ nguyên."
+            : "§aĐã vứt " + droppedItems + " vật phẩm (" + droppedStacks + " stack). Lồng spawn được giữ nguyên."));
+        openSellMenu(player);
+    }
+
     private static void sellAllItems(ServerPlayerEntity player) {
         java.math.BigInteger total = java.math.BigInteger.ZERO;
         int soldStacks = 0;
@@ -1241,7 +1263,7 @@ public final class KingModeServer implements ModInitializer {
         List<ItemStack> rollback = new ArrayList<>();
         for (int slot = 0; slot < player.getInventory().size(); slot++) {
             ItemStack stack = player.getInventory().getStack(slot);
-            if (stack.isEmpty()) continue;
+            if (stack.isEmpty() || isKingModeCageStack(stack)) continue;
             java.math.BigInteger unit = getSellUnitPrice(stack);
             if (unit == null || unit.signum() <= 0) continue;
             int count = stack.getCount();
