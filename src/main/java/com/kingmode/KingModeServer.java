@@ -70,6 +70,7 @@ import net.minecraft.entity.mob.HostileEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.decoration.EndCrystalEntity;
 import net.minecraft.world.Heightmap;
+import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.sound.SoundEvents;
