@@ -2959,6 +2959,11 @@ public final class KingModeServer implements ModInitializer {
                 .then(CommandManager.argument("slot", LongArgumentType.longArg(1, 12)).executes(ctx -> {
                     ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                     long slot = LongArgumentType.getLong(ctx, "slot");
+                    if (isInsideLobbyProtection(p.getEntityWorld(), p.getBlockPos())
+                            || isInsideLoginProtection(p.getEntityWorld(), p.getBlockPos())) {
+                        p.sendMessage(Text.literal("§cBạn không thể lưu /home trong sảnh hoặc khu đăng nhập. Hãy đến khu SMP rồi dùng /sethome."));
+                        return 0;
+                    }
                     Account homeAccount = account(p);
                     trimHomesToRankLimit(homeAccount);
                     if (slot > getHomeLimit(homeAccount)) { p.sendMessage(Text.literal("§cBạn cần mua thêm giường trong /shop shard để mở ô nhà này.")); return 0; }
