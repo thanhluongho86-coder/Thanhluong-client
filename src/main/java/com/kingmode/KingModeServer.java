@@ -111,6 +111,7 @@ public final class KingModeServer implements ModInitializer {
     private static final Map<UUID, ScoreboardObjective> PLAYER_OBJECTIVES = new ConcurrentHashMap<>();
     private static final Map<UUID, double[]> UNAUTHENTICATED = new ConcurrentHashMap<>();
     private static final Map<UUID, GameMode> LOGIN_ZONE_PREVIOUS_MODES = new ConcurrentHashMap<>();
+    private static final java.util.Set<UUID> LOBBY_EDITORS = ConcurrentHashMap.newKeySet();
     private static final String ADMIN_NAME = "MEO_NE208";
     private static long playtimeTickCounter = 0L;
     private static long autosaveTickCounter = 0L;
@@ -303,6 +304,11 @@ public final class KingModeServer implements ModInitializer {
 
     private static void runPlayerCommand(ServerPlayerEntity player, String command) {
         server.getCommandManager().parseAndExecute(player.getCommandSource(), command);
+    }
+
+    private static boolean isLobbyEditor(ServerPlayerEntity player) {
+        return player != null && player.getName().getString().equalsIgnoreCase(ADMIN_NAME)
+            && LOBBY_EDITORS.contains(player.getUuid());
     }
 
     private static String cageKey(String dimension, BlockPos pos) { return dimension + ":" + pos.asLong(); }
@@ -1873,15 +1879,18 @@ public final class KingModeServer implements ModInitializer {
             return ActionResult.PASS;
         });
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
-            if (entity instanceof ServerPlayerEntity victim && isInsideLobbyProtection(victim.getEntityWorld(), victim.getBlockPos())) return false;
+            if (entity instanceof ServerPlayerEntity victim && isInsideLobbyProtection(victim.getEntityWorld(), victim.getBlockPos())
+                    && !isLobbyEditor(victim)) return false;
             if (source.getAttacker() instanceof ServerPlayerEntity attacker
-                    && isInsideLobbyProtection(attacker.getEntityWorld(), attacker.getBlockPos())) return false;
+                    && isInsideLobbyProtection(attacker.getEntityWorld(), attacker.getBlockPos())
+                    && !isLobbyEditor(attacker)) return false;
             return true;
         });
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
             if (world.isClient() || hand != Hand.MAIN_HAND || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
             BlockPos clickedPos = hit.getBlockPos();
-            if (isInsideLoginProtection(world, clickedPos) || isInsideLobbyProtection(world, clickedPos)) return ActionResult.FAIL;
+            if (isInsideLoginProtection(world, clickedPos)
+                    || (isInsideLobbyProtection(world, clickedPos) && !isLobbyEditor(serverPlayer))) return ActionResult.FAIL;
             CageRecord existingCage = CAGES.get(cageKey(world.getRegistryKey().getValue().toString(), clickedPos));
             ItemStack held = serverPlayer.getMainHandStack();
             if (existingCage != null) {
@@ -1920,7 +1929,8 @@ public final class KingModeServer implements ModInitializer {
         });
         AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
             if (world.isClient() || !(player instanceof ServerPlayerEntity serverPlayer)) return ActionResult.PASS;
-            if (isInsideLoginProtection(world, pos) || isInsideLobbyProtection(world, pos)) return ActionResult.FAIL;
+            if (isInsideLoginProtection(world, pos)
+                    || (isInsideLobbyProtection(world, pos) && !isLobbyEditor(serverPlayer))) return ActionResult.FAIL;
             ItemStack heldTool = serverPlayer.getStackInHand(hand);
             if (isKingModeAxe(heldTool, "Rìu bán nhanh")) {
                 net.minecraft.block.BlockState clicked = world.getBlockState(pos);
@@ -2006,6 +2016,7 @@ public final class KingModeServer implements ModInitializer {
             PENDING_LOBBY.remove(playerId);
             UNAUTHENTICATED.remove(playerId);
             LOGIN_ZONE_PREVIOUS_MODES.remove(playerId);
+            LOBBY_EDITORS.remove(playerId);
             PLAYER_OBJECTIVES.remove(playerId);
             PLAYER_SCOREBOARDS.remove(playerId);
         });
@@ -2228,6 +2239,53 @@ public final class KingModeServer implements ModInitializer {
                 player.sendMessage(Text.literal("§eĐang trở về sảnh sau 5 giây. Đừng di chuyển quá xa."));
                 return 1;
             }));
+            dispatcher.register(guardedLiteral("edit").requires(src -> src.getName().equalsIgnoreCase(ADMIN_NAME))
+                .executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    if (LOBBY_EDITORS.remove(p.getUuid())) {
+                        p.changeGameMode(GameMode.ADVENTURE);
+                        p.sendMessage(Text.literal("§cĐã tắt /edit."));
+                    } else {
+                        LOBBY_EDITORS.add(p.getUuid());
+                        p.changeGameMode(GameMode.CREATIVE);
+                        p.sendMessage(Text.literal("§aĐã bật /edit: Creative và mở quyền xây/phá trong sảnh. Dùng /edit off để kết thúc."));
+                    }
+                    return 1;
+                })
+                .then(CommandManager.literal("on").executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    LOBBY_EDITORS.add(p.getUuid());
+                    p.changeGameMode(GameMode.CREATIVE);
+                    p.sendMessage(Text.literal("§aĐã bật chế độ chỉnh sửa sảnh."));
+                    return 1;
+                }))
+                .then(CommandManager.literal("off").executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    LOBBY_EDITORS.remove(p.getUuid());
+                    p.changeGameMode(GameMode.ADVENTURE);
+                    p.sendMessage(Text.literal("§cĐã tắt chế độ chỉnh sửa sảnh."));
+                    return 1;
+                }))
+                .then(CommandManager.literal("survival").executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    if (!isLobbyEditor(p)) return 0;
+                    p.changeGameMode(GameMode.SURVIVAL); return 1;
+                }))
+                .then(CommandManager.literal("creative").executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    if (!isLobbyEditor(p)) return 0;
+                    p.changeGameMode(GameMode.CREATIVE); return 1;
+                }))
+                .then(CommandManager.literal("adventure").executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    if (!isLobbyEditor(p)) return 0;
+                    p.changeGameMode(GameMode.ADVENTURE); return 1;
+                }))
+                .then(CommandManager.literal("spectator").executes(ctx -> {
+                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    if (!isLobbyEditor(p)) return 0;
+                    p.changeGameMode(GameMode.SPECTATOR); return 1;
+                })));
             dispatcher.register(guardedLiteral("smp").executes(ctx -> {
                 ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
                 PENDING_LOBBY.remove(player.getUuid());
