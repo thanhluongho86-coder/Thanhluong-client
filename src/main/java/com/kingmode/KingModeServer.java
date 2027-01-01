@@ -1188,9 +1188,14 @@ public final class KingModeServer implements ModInitializer {
                 + " §8| §e" + format(unitPrice.multiply(java.math.BigInteger.valueOf(stack.getCount())))));
             icons.add(icon);
         }
-        while (icons.size() < 54) icons.add(ItemStack.EMPTY);
+        icons.set(49, menuIcon(Items.HOPPER, "§a§lBÁN TẤT CẢ VẬT PHẨM §8- §eToàn bộ đồ có giá trong túi"));
         if (inventorySlots.isEmpty()) player.sendMessage(Text.literal("§eKhông có vật phẩm nào có thể bán."));
         openMenu(player, "§6§lKINGMODE §8- §fSELL", 6, icons, slot -> {
+            if (slot == 49) {
+                sellAllPlayerInventory(player);
+                openSellMenu(player);
+                return;
+            }
             if (slot < 0 || slot >= inventorySlots.size()) return;
             ItemStack held = player.getInventory().getStack(inventorySlots.get(slot));
             if (held.isEmpty()) { player.sendMessage(Text.literal("§cVật phẩm không còn trong túi đồ.")); return; }
@@ -1214,6 +1219,47 @@ public final class KingModeServer implements ModInitializer {
         });
     }
 
+
+    private static void sellAllPlayerInventory(ServerPlayerEntity player) {
+        var inventory = player.getInventory();
+        Map<Integer, ItemStack> originals = new LinkedHashMap<>();
+        java.math.BigInteger total = java.math.BigInteger.ZERO;
+        int soldStacks = 0;
+        int soldItems = 0;
+
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            ItemStack stack = inventory.getStack(slot);
+            if (stack.isEmpty() || isKingModeCageStack(stack)) continue;
+            java.math.BigInteger unitPrice = getSellUnitPrice(stack);
+            if (unitPrice == null || unitPrice.signum() <= 0) continue;
+
+            int count = stack.getCount();
+            originals.put(slot, stack.copy());
+            total = total.add(unitPrice.multiply(java.math.BigInteger.valueOf(count)));
+            soldStacks++;
+            soldItems += count;
+        }
+
+        if (originals.isEmpty()) {
+            player.sendMessage(Text.literal("§eKhông có vật phẩm nào có thể bán."));
+            return;
+        }
+
+        for (Integer slot : originals.keySet()) inventory.setStack(slot, ItemStack.EMPTY);
+        Account a = account(player);
+        a.money = a.money.add(total);
+        if (!save()) {
+            a.money = a.money.subtract(total);
+            for (Map.Entry<Integer, ItemStack> entry : originals.entrySet()) {
+                inventory.setStack(entry.getKey(), entry.getValue());
+            }
+            player.sendMessage(Text.literal("§cKhông lưu được giao dịch; đã hoàn tác."));
+            return;
+        }
+
+        player.sendMessage(Text.literal("§aĐã bán tất cả: " + soldItems + " vật phẩm (" + soldStacks
+            + " stack), nhận §e" + format(total) + "§a. Lồng spawn được giữ nguyên."));
+    }
 
     private static void createBuyOrder(ServerPlayerEntity player, String rawItemId, int quantity, java.math.BigInteger unitPrice) {
         Identifier identifier = Identifier.tryParse(rawItemId);
