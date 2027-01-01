@@ -39,6 +39,7 @@ import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
 import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.entity.player.PlayerEntity;
 import java.util.function.IntConsumer;
+import java.util.LinkedHashMap;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 import net.minecraft.scoreboard.Scoreboard;
